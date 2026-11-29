@@ -1,5 +1,5 @@
 // ノートペイン：編集（ライブプレビュー）と暗記の2モード
-import { APP_NAME, SHIORI, T } from "./flavor";
+import { APP_NAME, REDNOTE, T } from "./flavor";
 import { showImageViewer } from "./dialogs";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -308,7 +308,7 @@ export class Pane {
 
   /** 画像を Windows に関連付けられたアプリ（フォトなど）で開く */
   openImage(name: string): void {
-    if (SHIORI) {
+    if (REDNOTE) {
       // 暗号化した画像は外のアプリには渡さず、アプリの中で大きく表示する
       const src = vault.imageSrc(name);
       if (src) showImageViewer(src, name);

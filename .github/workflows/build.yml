@@ -37,15 +37,15 @@ jobs:
         run: |
           npx tsc --noEmit
           npx vitest run
-      - name: Build frontend (StudyNotes / Shiori)
+      - name: Build frontend (StudyNotes / RedNote)
         run: |
           npx vite build
-          npx vite build --mode shiori
+          npx vite build --mode rednote
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test
 
-  # 同じソースから2つのアプリを作る。Shiori は tauri.shiori.conf.json を重ねて、別のアプリ（別の識別名）にする
+  # 同じソースから2つのアプリを作る。RedNote は tauri.rednote.conf.json を重ねて、別のアプリ（別の識別名）にする
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -58,10 +58,10 @@ jobs:
             args: ""
             prefix: v
             latest: true
-          - app: Shiori
-            config: src-tauri/tauri.shiori.conf.json
-            args: --config src-tauri/tauri.shiori.conf.json
-            prefix: shiori-v
+          - app: RedNote
+            config: src-tauri/tauri.rednote.conf.json
+            args: --config src-tauri/tauri.rednote.conf.json
+            prefix: rednote-v
             latest: false
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +84,7 @@ jobs:
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
-      # main に新しい版番号が入ったら、タグ（StudyNotes は v<版番号>、Shiori は shiori-v<版番号>）を付けて Releases に公開する
+      # main に新しい版番号が入ったら、タグ（StudyNotes は v<版番号>、RedNote は rednote-v<版番号>）を付けて Releases に公開する
       - name: Decide release
         id: rel
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -130,10 +130,10 @@ jobs:
             config: src-tauri/tauri.conf.json
             args: ""
             prefix: v
-          - app: Shiori
-            config: src-tauri/tauri.shiori.conf.json
-            args: --config src-tauri/tauri.shiori.conf.json
-            prefix: shiori-v
+          - app: RedNote
+            config: src-tauri/tauri.rednote.conf.json
+            args: --config src-tauri/tauri.rednote.conf.json
+            prefix: rednote-v
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -160,9 +160,9 @@ jobs:
           echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
       - name: Generate Android project
         run: npx tauri android init --ci ${{ matrix.args }}
-      - name: App icon (Shiori)
-        if: matrix.app == 'Shiori'
-        run: cp -r src-tauri/icons-shiori/android/* src-tauri/gen/android/app/src/main/res/
+      - name: App icon (RedNote)
+        if: matrix.app == 'RedNote'
+        run: cp -r src-tauri/icons-rednote/android/* src-tauri/gen/android/app/src/main/res/
       - name: Signing key
         id: key
         env:

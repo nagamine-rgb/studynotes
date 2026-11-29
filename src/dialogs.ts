@@ -5,7 +5,7 @@ import { api, errorText } from "./api";
 import { h, icon, toast } from "./dom";
 import { dirName, noteName } from "./lib/links";
 import { fuzzyScore } from "./lib/text";
-import { SHIORI, T } from "./flavor";
+import { REDNOTE, T } from "./flavor";
 import { strengthNote } from "./lock";
 import { applyTheme, PROVIDERS, saveSettings, settings, type ProviderId } from "./settings";
 import { vault } from "./vault";
@@ -154,7 +154,7 @@ export async function pickVaultFolder(): Promise<string | null> {
   return typeof p === "string" ? p : null;
 }
 
-/** 画像をアプリの中で大きく表示する（Shiori：暗号化した画像を外のアプリに渡さない） */
+/** 画像をアプリの中で大きく表示する（RedNote：暗号化した画像を外のアプリに渡さない） */
 export function showImageViewer(src: string, name: string): void {
   const img = h("img", { src, alt: name, class: "viewer-img" });
   const zoom = () => img.classList.toggle("actual");
@@ -168,7 +168,7 @@ export function showImageViewer(src: string, name: string): void {
   const m = modal(name, body, "viewer-modal");
 }
 
-/** Shiori：パスコードの変更 */
+/** RedNote：パスコードの変更 */
 function changePasscodeDialog(): void {
   const mk = (ac: string) => h("input", { class: "input", type: "password", autocomplete: ac });
   const old = mk("current-password");
@@ -349,7 +349,7 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
     saveSettings();
   });
 
-  // 鍵（Shiori）
+  // 鍵（RedNote）
   const lockSel = h(
     "select",
     { class: "input" },
@@ -359,7 +359,7 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
     settings.lockMinutes = Number(lockSel.value);
     saveSettings();
   });
-  const lockSection = SHIORI
+  const lockSection = REDNOTE
     ? section(
         "鍵",
         row("自動ロック", lockSel, "スマホ版は、アプリから30秒以上離れたときもロックします"),

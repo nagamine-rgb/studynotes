@@ -1,10 +1,10 @@
-## Shiori v0.1.0（はじめての版）
+## RedNote v0.1.0（はじめての版）
 
 秘密の日記と創作のためのノートアプリです。StudyNotes の姉妹アプリで、同時に起動できます。
 
 ### ダウンロード
-- **Windows**：`Shiori_0.1.0_x64-setup.exe`
-- **Android**：`Shiori_0.1.0_android.apk`（StudyNotes とは別のアプリとして入ります）
+- **Windows**：`RedNote_0.1.0_x64-setup.exe`
+- **Android**：`RedNote_0.1.0_android.apk`（StudyNotes とは別のアプリとして入ります）
 
 ### できること
 - **フォルダの中身をすべて暗号化**：ノート・画像・フォルダ名・ファイル名まで。同期先には `data/英数字.sn` のようなファイルしか見えません

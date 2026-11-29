@@ -1,4 +1,4 @@
-//! ノートフォルダの保存先。StudyNotes は普通のファイル（Plain）、Shiori は暗号化フォルダ（Crypt）。
+//! ノートフォルダの保存先。StudyNotes は普通のファイル（Plain）、RedNote は暗号化フォルダ（Crypt）。
 //! どちらも「ノートフォルダ内の相対パス（/ 区切り）」で読み書きする。
 use crate::crypt::CryptVault;
 use crate::paths::resolve;
@@ -169,7 +169,7 @@ fn remove_to_trash(_root: &Path, _meta: &str, abs: &Path) -> Result<(), String> 
     trash::delete(abs).map_err(|e| format!("ごみ箱に移せません: {e}"))
 }
 
-/// Android にはごみ箱がないので、ノートフォルダ内の .studynote/trash（Shiori は .shiori/trash）に移す
+/// Android にはごみ箱がないので、ノートフォルダ内の .studynote/trash（RedNote は .rednote/trash）に移す
 #[cfg(target_os = "android")]
 fn remove_to_trash(root: &Path, meta: &str, abs: &Path) -> Result<(), String> {
     let dir = root.join(meta).join("trash");

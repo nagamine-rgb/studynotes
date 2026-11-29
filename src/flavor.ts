@@ -1,14 +1,14 @@
-// StudyNotes と Shiori の違い（同じソースから2つのアプリを作る）
-// Shiori：秘密の日記・創作ノート。フォルダ全体を暗号化し、パスコードで開く。
+// StudyNotes と RedNote の違い（同じソースから2つのアプリを作る）
+// RedNote：秘密の日記・創作ノート。フォルダ全体を暗号化し、パスコードで開く。
 const query = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 
-/** Shiori として動くか（ビルド時の VITE_FLAVOR=shiori。ブラウザでの確認用に ?shiori でも） */
-export const SHIORI = import.meta.env.VITE_FLAVOR === "shiori" || query.has("shiori");
+/** RedNote として動くか（ビルド時の VITE_FLAVOR=rednote。ブラウザでの確認用に ?rednote でも） */
+export const REDNOTE = import.meta.env.VITE_FLAVOR === "rednote" || query.has("rednote");
 
-export const APP_NAME = SHIORI ? "Shiori" : "StudyNotes";
+export const APP_NAME = REDNOTE ? "RedNote" : "StudyNotes";
 
 /** 画面の言葉 */
-export const T = SHIORI
+export const T = REDNOTE
   ? {
       mask: "隠す",
       maskOn: "隠す ON",

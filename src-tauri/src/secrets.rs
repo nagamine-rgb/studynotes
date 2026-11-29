@@ -3,11 +3,11 @@
 use keyring::Entry;
 use std::sync::OnceLock;
 
-/// 資格情報マネージャーでの保存名。StudyNotes と Shiori で分ける（同時に使っても混ざらない）
+/// 資格情報マネージャーでの保存名。StudyNotes と RedNote で分ける（同時に使っても混ざらない）
 static SERVICE: OnceLock<String> = OnceLock::new();
 
 pub fn set_service(identifier: &str) {
-    let name = if identifier.ends_with(".studynotes") { "StudyNotes" } else { "Shiori" };
+    let name = if identifier.ends_with(".studynotes") { "StudyNotes" } else { "RedNote" };
     let _ = SERVICE.set(name.to_string());
 }
 

@@ -34,11 +34,11 @@ PC 版から AI と 2画面を省いた、シンプルなスマホ版です（1�
 
 > 同じノートを PC とスマホで同時に編集すると、同期アプリが「競合コピー」を作ることがあります。片方で編集したら、同期が終わってからもう片方で開いてください。
 
-## Shiori（秘密の日記・創作ノート）
+## RedNote（秘密の日記・創作ノート）
 
 StudyNotes の姉妹アプリです。使い方は同じで、**フォルダの中身をファイル名も含めてすべて暗号化**します。
 
-- [Releases](https://github.com/nagamine-rgb/studynotes/releases) の `Shiori_<版>_x64-setup.exe`（Windows）／`Shiori_<版>_android.apk`（Android）
+- [Releases](https://github.com/nagamine-rgb/studynotes/releases) の `RedNote_<版>_x64-setup.exe`（Windows）／`RedNote_<版>_android.apk`（Android）
 - StudyNotes と同時に起動できます（設定・APIキーも別々）
 - はじめては**空のフォルダ**を選び、パスコードを決めます。表示される**回復キーは必ず控えてください**（パスコードを忘れたとき、これがないと誰にも開けません）
 - ［今日の日記］とカレンダーで日記を書けます。［ロック］ですぐ鍵をかけられ、しばらく操作しないと自動でロックします
@@ -78,7 +78,7 @@ npm run tauri build    # インストーラーを作成（Windows 上で実行�
 
 ### リリースの手順
 
-Shiori は `src-tauri/tauri.shiori.conf.json` を重ねて作ります（`npx tauri dev --config src-tauri/tauri.shiori.conf.json`）。版番号はそのファイルの `version`、リリースの変更点は `docs/releases/shiori-v<版>.md`、タグは `shiori-v<版>` です。
+RedNote は `src-tauri/tauri.rednote.conf.json` を重ねて作ります（`npx tauri dev --config src-tauri/tauri.rednote.conf.json`）。版番号はそのファイルの `version`、リリースの変更点は `docs/releases/rednote-v<版>.md`、タグは `rednote-v<版>` です。
 
 
 1. `package.json`・`src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json` の版番号を上げる

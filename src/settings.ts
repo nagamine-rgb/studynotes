@@ -17,7 +17,7 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   fontSize: number;
   mask: MaskTargets;
-  /** Shiori：操作しない時間がこの分数を超えたらロック（0 はしない） */
+  /** RedNote：操作しない時間がこの分数を超えたらロック（0 はしない） */
   lockMinutes: number;
   ai: {
     provider: ProviderId;

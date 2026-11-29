@@ -8,8 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "tauri": "tauri",
-    "dev:shiori": "vite --mode shiori",
-    "build:shiori": "tsc --noEmit && vite build --mode shiori"
+    "dev:rednote": "vite --mode rednote",
+    "build:rednote": "tsc --noEmit && vite build --mode rednote"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

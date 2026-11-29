@@ -230,7 +230,7 @@ describe("table", () => {
   });
 });
 
-describe("shiori conflict names", () => {
+describe("rednote conflict names", () => {
   it("detects copies named by the encrypted vault", () => {
     const c = findConflicts(["日記/今日.md", "日記/今日 (競合コピー 2).md", "attachments/a.png", "attachments/a (競合コピー 3).png"]);
     expect(c.map((x) => [x.path, x.original])).toEqual([

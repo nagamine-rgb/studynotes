@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RedNote",
+  "version": "0.1.0",
+  "mainBinaryName": "RedNote",
+  "identifier": "com.nagamine.rednote",
+  "build": {
+    "beforeDevCommand": "npm run dev:rednote",
+    "beforeBuildCommand": "npm run build:rednote"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "RedNote",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 720,
+        "minHeight": 480,
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "bundle": {
+    "icon": [
+      "icons-rednote/32x32.png",
+      "icons-rednote/128x128.png",
+      "icons-rednote/128x128@2x.png",
+      "icons-rednote/icon.ico",
+      "icons-rednote/icon.png"
+    ]
+  }
+}

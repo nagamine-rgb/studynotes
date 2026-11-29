@@ -584,9 +584,9 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .note .table-scroll table.sized { margin: 0; }
 .cm-cell .cm-image-frame { max-width: 100%; }
 
-/* ===================== Shiori ===================== */
+/* ===================== RedNote ===================== */
 /* 紙とインク：明るい紙色の地、黒いヘッダー、深い赤のアクセント、見出しは明朝 */
-[data-theme="light"] body.flavor-shiori {
+[data-theme="light"] body.flavor-rednote {
   --bg: #f7f5f2;
   --panel: #efece7;
   --surface: #fffefc;
@@ -605,7 +605,7 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
   --head-muted: #b8b2ab;
   --head-border: #44403c;
 }
-[data-theme="dark"] body.flavor-shiori {
+[data-theme="dark"] body.flavor-rednote {
   --bg: #161412;
   --panel: #1c1a17;
   --surface: #211e1b;
@@ -624,31 +624,31 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
   --head-muted: #a8a29e;
   --head-border: #34302b;
 }
-.flavor-shiori {
+.flavor-rednote {
   --serif: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", "Noto Serif CJK JP", serif;
 }
-.flavor-shiori .btn.primary { color: #fff; }
-[data-theme="dark"] .flavor-shiori .btn.primary { color: #1c1917; }
+.flavor-rednote .btn.primary { color: #fff; }
+[data-theme="dark"] .flavor-rednote .btn.primary { color: #1c1917; }
 /* ヘッダー：黒地に白文字、角は控えめ */
-.flavor-shiori .toolbar { background: var(--head-bg); color: var(--head-text); border-bottom-color: var(--head-border); }
-.flavor-shiori .toolbar .btn { background: transparent; color: var(--head-text); border-color: var(--head-border); border-radius: 4px; }
-.flavor-shiori .toolbar .btn:hover { background: rgba(255, 255, 255, 0.08); }
-.flavor-shiori .toolbar .btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: #78716c; }
-.flavor-shiori .toolbar .btn.lock-btn { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
-[data-theme="dark"] .flavor-shiori .toolbar .btn.lock-btn { color: #1c1917; }
-.flavor-shiori .toolbar .icon-btn { color: var(--head-muted); }
-.flavor-shiori .toolbar .icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--head-text); }
-.flavor-shiori .toolbar kbd { color: var(--head-muted); border-color: var(--head-border); }
-.flavor-shiori .brand strong { font-family: var(--serif); font-size: 16px; letter-spacing: 0.06em; }
-.flavor-shiori .vault-label { color: var(--head-muted); }
+.flavor-rednote .toolbar { background: var(--head-bg); color: var(--head-text); border-bottom-color: var(--head-border); }
+.flavor-rednote .toolbar .btn { background: transparent; color: var(--head-text); border-color: var(--head-border); border-radius: 4px; }
+.flavor-rednote .toolbar .btn:hover { background: rgba(255, 255, 255, 0.08); }
+.flavor-rednote .toolbar .btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: #78716c; }
+.flavor-rednote .toolbar .btn.lock-btn { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+[data-theme="dark"] .flavor-rednote .toolbar .btn.lock-btn { color: #1c1917; }
+.flavor-rednote .toolbar .icon-btn { color: var(--head-muted); }
+.flavor-rednote .toolbar .icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--head-text); }
+.flavor-rednote .toolbar kbd { color: var(--head-muted); border-color: var(--head-border); }
+.flavor-rednote .brand strong { font-family: var(--serif); font-size: 16px; letter-spacing: 0.06em; }
+.flavor-rednote .vault-label { color: var(--head-muted); }
 .ribbon { display: inline-block; width: 8px; height: 20px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); align-self: center; }
-.flavor-shiori .brand { align-items: center; }
+.flavor-rednote .brand { align-items: center; }
 /* 見出しは明朝 */
-.flavor-shiori .cm-h1, .flavor-shiori .cm-h2, .flavor-shiori .cm-h3,
-.flavor-shiori .note h1, .flavor-shiori .note h2, .flavor-shiori .note h3,
-.flavor-shiori .welcome h1, .flavor-shiori .lock h1, .flavor-shiori .cal-title { font-family: var(--serif); }
-.flavor-shiori .btn, .flavor-shiori .input { border-radius: 4px; }
-.flavor-shiori .row.active { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+.flavor-rednote .cm-h1, .flavor-rednote .cm-h2, .flavor-rednote .cm-h3,
+.flavor-rednote .note h1, .flavor-rednote .note h2, .flavor-rednote .note h3,
+.flavor-rednote .welcome h1, .flavor-rednote .lock h1, .flavor-rednote .cal-title { font-family: var(--serif); }
+.flavor-rednote .btn, .flavor-rednote .input { border-radius: 4px; }
+.flavor-rednote .row.active { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
 
 /* 日記カレンダー */
 .calendar { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); }
@@ -700,8 +700,8 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .passcode-form { display: flex; flex-direction: column; gap: 10px; padding: 4px; min-width: min(380px, 86vw); }
 .passcode-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 12.5px; }
 .lock .btn.big { justify-content: center; text-align: center; }
-/* Shiori のスマホ：上のバーに収まるよう、ロックと検索はアイコンだけ・アプリ名は栞の印だけ */
-.mobile.flavor-shiori .brand strong, .flavor-shiori .mobile .brand strong { display: none; }
-.flavor-shiori .mobile .toolbar .lock-btn,
-.flavor-shiori .mobile .toolbar .btn[title^="ノート名で検索"] { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; }
-.flavor-shiori .mobile .toolbar .btn svg { flex: none; }
+/* RedNote のスマホ：上のバーに収まるよう、ロックと検索はアイコンだけ・アプリ名は赤い印だけ */
+.mobile.flavor-rednote .brand strong, .flavor-rednote .mobile .brand strong { display: none; }
+.flavor-rednote .mobile .toolbar .lock-btn,
+.flavor-rednote .mobile .toolbar .btn[title^="ノート名で検索"] { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; }
+.flavor-rednote .mobile .toolbar .btn svg { flex: none; }

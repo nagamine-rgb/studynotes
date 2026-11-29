@@ -1,4 +1,4 @@
-// Shiori：エクスプローラー上部の日記カレンダー（日記のある日に下線。押すとその日の日記を開く／作る）
+// RedNote：エクスプローラー上部の日記カレンダー（日記のある日に下線。押すとその日の日記を開く／作る）
 import { h } from "./dom";
 import { diaryDateOf, ymd } from "./flavor";
 import { vault } from "./vault";

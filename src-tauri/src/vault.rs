@@ -126,14 +126,14 @@ fn canonical_dir(path: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 pub fn vault_open(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
     let root = canonical_dir(&path)?;
-    // Shiori：鍵を開けた暗号化フォルダならそのまま使う
+    // RedNote：鍵を開けた暗号化フォルダならそのまま使う
     if let Ok(Store::Crypt(v)) = store_of(&state) {
         if v.lock().map_err(|_| "内部エラー")?.root() == root {
             return Ok(display_path(&root));
         }
     }
     if crypt::probe(&root) == "vault" {
-        return Err("このフォルダは Shiori の暗号化フォルダです。Shiori でパスコードを入れて開いてください".into());
+        return Err("このフォルダは RedNote の暗号化フォルダです。RedNote でパスコードを入れて開いてください".into());
     }
     // 画像表示のため、このフォルダを asset プロトコルで読めるようにする
     app.asset_protocol_scope()
@@ -191,7 +191,7 @@ pub fn entry_delete(state: State<AppState>, path: String) -> Result<(), String> 
     store_of(&state)?.delete(&path)
 }
 
-// ---------- Shiori：暗号化フォルダ ----------
+// ---------- RedNote：暗号化フォルダ ----------
 
 /// "vault"・"empty"・"other"
 #[tauri::command]

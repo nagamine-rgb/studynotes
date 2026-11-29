@@ -1,9 +1,9 @@
-//! Shiori の暗号化フォルダ。
+//! RedNote の暗号化フォルダ。
 //!
 //! - ノートも画像もフォルダ名も、すべて暗号化して `data/<ランダムな名前>.sn` に保存する。
 //!   本当のパス（フォルダ/ファイル名）は、ファイルの中に暗号化して入れる。外からは名前も中身も分からない。
 //! - 鍵：ランダムなマスター鍵（32バイト）で暗号化し、マスター鍵はパスコードと回復キーでそれぞれ包んで
-//!   `.shiori/vault.json` に置く。パスコードからの鍵は Argon2id（総当たりに時間がかかる）で作る。
+//!   `.rednote/vault.json` に置く。パスコードからの鍵は Argon2id（総当たりに時間がかかる）で作る。
 //! - 暗号：XChaCha20-Poly1305（改ざんされると復号に失敗する）。
 //! - 同期アプリの競合コピー（同じパスを持つファイルが2つ）は「名前 (競合コピー 2).md」として見せる。
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -17,13 +17,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
-pub const META_DIR: &str = ".shiori";
+pub const META_DIR: &str = ".rednote";
 pub const DATA_DIR: &str = "data";
 const CONFIG: &str = "vault.json";
 const EXT: &str = "sn";
-const MAGIC: &[u8; 8] = b"SHIORI1\0";
+const MAGIC: &[u8; 8] = b"REDNOTE1";
 const NONCE: usize = 24;
-const KEY_AAD: &[u8] = b"shiori-master-key";
+const KEY_AAD: &[u8] = b"rednote-master-key";
 
 type Key = Zeroizing<[u8; 32]>;
 
@@ -177,7 +177,7 @@ pub fn config_path(root: &Path) -> PathBuf {
     root.join(META_DIR).join(CONFIG)
 }
 
-/// "vault"（Shiori のフォルダ）・"empty"（空：新しく作れる）・"other"（ほかのファイルがある）
+/// "vault"（RedNote のフォルダ）・"empty"（空：新しく作れる）・"other"（ほかのファイルがある）
 pub fn probe(root: &Path) -> &'static str {
     if config_path(root).is_file() {
         return "vault";
@@ -207,10 +207,10 @@ fn write_config(root: &Path, cfg: &Config) -> Result<(), String> {
 }
 
 fn read_config(root: &Path) -> Result<Config, String> {
-    let s = fs::read_to_string(config_path(root)).map_err(|_| "Shiori のフォルダではありません".to_string())?;
+    let s = fs::read_to_string(config_path(root)).map_err(|_| "RedNote のフォルダではありません".to_string())?;
     let cfg: Config = serde_json::from_str(&s).map_err(|_| "設定ファイルが壊れています".to_string())?;
-    if cfg.format != "shiori-vault" {
-        return Err("Shiori のフォルダではありません".into());
+    if cfg.format != "rednote-vault" {
+        return Err("RedNote のフォルダではありません".into());
     }
     Ok(cfg)
 }
@@ -230,7 +230,7 @@ pub fn create_with(root: &Path, passcode: &str, m: u32, t: u32) -> Result<(Crypt
     let kdf = Kdf::new(m, t);
     let kek = derive(passcode, &kdf)?;
     let cfg = Config {
-        format: "shiori-vault".into(),
+        format: "rednote-vault".into(),
         version: 1,
         kdf,
         pass: wrap(&kek, &master),
@@ -313,7 +313,7 @@ fn split_ext(path: &str) -> (&str, &str) {
     }
 }
 
-/// Shiori が付けたままの名前（32桁の16進＋.sn）か。違えば同期アプリが付けた競合コピーの名前
+/// RedNote が付けたままの名前（32桁の16進＋.sn）か。違えば同期アプリが付けた競合コピーの名前
 fn is_plain_id(file: &str) -> bool {
     file.len() == 32 + 1 + EXT.len() && file.ends_with(&format!(".{EXT}")) && file[..32].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -395,7 +395,7 @@ impl CryptVault {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| n.to_lowercase().ends_with(&format!(".{EXT}")))
             .collect();
-        // Shiori が付けた名前を先に（競合コピーより元のファイルを優先）
+        // RedNote が付けた名前を先に（競合コピーより元のファイルを優先）
         files.sort_by(|a, b| is_plain_id(b).cmp(&is_plain_id(a)).then(a.cmp(b)));
         for f in files {
             let abs = self.data_dir().join(&f);
@@ -571,7 +571,7 @@ impl CryptVault {
         Ok(out)
     }
 
-    /// 暗号化した小さな設定（作業状態など）を .shiori/ に保存・読み込みする
+    /// 暗号化した小さな設定（作業状態など）を .rednote/ に保存・読み込みする
     pub fn save_meta(&self, name: &str, data: &[u8]) -> Result<(), String> {
         let blob = self.seal(&Header { p: format!(".meta/{name}"), d: false }, data);
         crate::vault::write_atomic(&self.root.join(META_DIR).join(format!("{name}.{EXT}")), &blob)

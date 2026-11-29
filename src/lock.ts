@@ -1,4 +1,4 @@
-// Shiori のロック画面：はじめての設定（パスコード＋回復キー）、パスコードで開く、回復キーで開く
+// RedNote のロック画面：はじめての設定（パスコード＋回復キー）、パスコードで開く、回復キーで開く
 import { api, errorText } from "./api";
 import { h } from "./dom";
 
@@ -8,7 +8,7 @@ interface Options {
 }
 
 function card(...children: (Node | string | null)[]): HTMLElement {
-  const brand = h("div", { class: "lock-brand" }, h("span", { class: "ribbon", "aria-hidden": "true" }), h("strong", {}, "Shiori"));
+  const brand = h("div", { class: "lock-brand" }, h("span", { class: "ribbon", "aria-hidden": "true" }), h("strong", {}, "RedNote"));
   const el = h("div", { class: "lock" }, h("div", { class: "lock-card" }, brand, ...children));
   document.body.replaceChildren(el);
   return el;

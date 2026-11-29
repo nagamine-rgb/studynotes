@@ -1,5 +1,5 @@
 // 左パネル：フォルダ構造のエクスプローラーと全文検索
-import { APP_NAME, SHIORI } from "./flavor";
+import { APP_NAME, REDNOTE } from "./flavor";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, errorText } from "./api";
@@ -308,7 +308,7 @@ export class Explorer {
       }
       items.push(["名前の変更（F2）", () => this.startRename(path)]);
       items.push(["削除（Delete）", () => void this.remove(path)]);
-      if (!SHIORI) items.push(["エクスプローラーで表示", () => void api.absPath(path).then((p) => revealItemInDir(p)).catch((err) => toast(errorText(err), "error"))]);
+      if (!REDNOTE) items.push(["エクスプローラーで表示", () => void api.absPath(path).then((p) => revealItemInDir(p)).catch((err) => toast(errorText(err), "error"))]);
     }
     this.showMenu(e.clientX, e.clientY, items);
   }
