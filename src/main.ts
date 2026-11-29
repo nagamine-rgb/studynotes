@@ -618,7 +618,7 @@ function showWelcome(app: App): void {
       { class: "welcome" },
       REDNOTE
         ? h("div", { class: "welcome-card" }, h("h1", {}, "RedNote"), h("p", {}, "秘密の日記と創作のノート"), h("p", { class: "muted" }, "ノートを保存するフォルダを選んでください。はじめて使うときは空のフォルダを選びます。中身はファイル名も含めてすべて暗号化され、RedNote 以外では読めません。"), pick)
-        : h("div", { class: "welcome-card" }, h("h1", {}, "StudyNotes"), h("p", {}, "シンプルな学習用ノート"), h("p", { class: "muted" }, app.mobile ? "Dropsync などで同期しているノートのフォルダを選んでください。" : "ノートを保存するフォルダを選んでください。中のノートは普通の .md ファイルなので、ほかのアプリでも開けます。"), pick),
+        : h("div", { class: "welcome-card" }, h("h1", {}, "StudyNotes"), h("p", {}, "シンプルな学習用ノート"), h("p", { class: "muted" }, app.mobile ? "FolderSync などで同期しているノートのフォルダを選んでください。" : "ノートを保存するフォルダを選んでください。中のノートは普通の .md ファイルなので、ほかのアプリでも開けます。"), pick),
     ),
   );
   pick.focus();

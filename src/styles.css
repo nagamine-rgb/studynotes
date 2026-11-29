@@ -500,7 +500,10 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .fb-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .fb-quick .chip { height: 32px; font-size: 13px; }
 .fb-path { font-family: var(--mono); font-size: 12px; background: var(--code-bg); padding: 8px 10px; border-radius: 6px; overflow-wrap: anywhere; }
-.fb-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+/* 一覧は縮めない（縮むと overflow:hidden で下のフォルダが切れ、スクロールもできなくなる） */
+.fb-list { flex: none; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.fb-body > * { flex-shrink: 0; }
+.fb-body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .fb-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface); text-align: left; font-size: 15px; cursor: pointer; }
 .fb-item svg { color: #b7791f; }
 .fb-item.up { color: var(--accent); font-weight: 600; }
@@ -705,3 +708,6 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .flavor-rednote .mobile .toolbar .lock-btn,
 .flavor-rednote .mobile .toolbar .btn[title^="ノート名で検索"] { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; }
 .flavor-rednote .mobile .toolbar .btn svg { flex: none; }
+/* 最初の画面・ロック画面：キーボードで画面が縮んでもスクロールして下のボタンまで届くように */
+.welcome, .lock { height: 100vh; height: 100dvh; min-height: 0; overflow-y: auto; align-items: safe center; overscroll-behavior: contain; }
+.welcome-card, .lock-card { margin: auto 0; flex-shrink: 0; }

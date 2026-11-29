@@ -110,9 +110,9 @@ export function openFolderBrowser(start: string, onPick: (path: string) => void)
     { class: "fb-quick" },
     ...[
       ["内部ストレージ", "/storage/emulated/0"],
-      ["Dropsync", "/storage/emulated/0/Dropsync"],
-      ["Download", "/storage/emulated/0/Download"],
       ["Documents", "/storage/emulated/0/Documents"],
+      ["Download", "/storage/emulated/0/Download"],
+      ["FolderSync", "/storage/emulated/0/FolderSync"],
     ].map(([label, p]) => h("button", { class: "chip", type: "button", onclick: () => void go(p) }, label)),
   );
   const go = async (p: string) => {
@@ -142,7 +142,7 @@ export function openFolderBrowser(start: string, onPick: (path: string) => void)
     "div",
     { class: "folder-browser" },
     h("div", { class: "modal-head" }, h("h2", {}, "ノートフォルダを選ぶ"), h("button", { class: "btn", type: "button", onclick: () => m.close() }, "閉じる")),
-    h("div", { class: "fb-body" }, h("p", { class: "muted small" }, "Dropsync などで同期しているフォルダを選んでください。"), quick, pathEl, info, list),
+    h("div", { class: "fb-body" }, h("p", { class: "muted small" }, "FolderSync などで同期しているフォルダ（FolderSync の「ローカルフォルダ」に設定したフォルダ）を選んでください。"), quick, pathEl, info, list),
     h("div", { class: "fb-foot" }, useBtn),
   );
   const m = modal("ノートフォルダを選ぶ", body, "wide sheet");
