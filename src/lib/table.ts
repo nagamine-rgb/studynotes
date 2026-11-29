@@ -17,6 +17,8 @@ export interface TableModel {
   cells: string[][];
   aligns: Align[];
   merges: Merge[];
+  /** 列の幅（px）。null は自動 */
+  widths: (number | null)[];
 }
 
 export interface TableBlock {
@@ -75,14 +77,27 @@ function alignOf(sep: string): Align {
   return l && r ? "center" : r ? "right" : l ? "left" : "";
 }
 
-export function parseMarkdownTable(lines: string[]): TableModel | null {
+// 列の幅は表のすぐ下の1行に書く（Obsidian・GitHub などでは表示されない HTML コメント）
+const WIDTH_LINE = /^\s*<!--\s*列の幅\s*[:：]\s*([^>]*?)\s*-->\s*$/;
+
+export function parseWidthLine(line: string): (number | null)[] | null {
+  const m = WIDTH_LINE.exec(line);
+  if (!m) return null;
+  return m[1].split(/\s+/).filter(Boolean).map((w) => (/^\d+$/.test(w) ? Math.max(30, Math.min(2000, Number(w))) : null));
+}
+
+function fitWidths(w: (number | null)[] | null | undefined, n: number): (number | null)[] {
+  return Array.from({ length: n }, (_, i) => w?.[i] ?? null);
+}
+
+export function parseMarkdownTable(lines: string[], widths?: (number | null)[] | null): TableModel | null {
   if (lines.length < 2 || !isTableRow(lines[0]) || !isSeparator(lines[1])) return null;
   const head = splitRow(lines[0]);
   const n = head.length;
   const aligns = splitRow(lines[1]).map(alignOf);
   const fit = <T>(a: T[], fill: T) => (a.length >= n ? a.slice(0, n) : [...a, ...Array<T>(n - a.length).fill(fill)]);
   const cells = [fit(head, ""), ...lines.slice(2).map((l) => fit(splitRow(l), ""))];
-  return { cells, aligns: fit(aligns, "" as Align), merges: [] };
+  return { cells, aligns: fit(aligns, "" as Align), merges: [], widths: fitWidths(widths, n) };
 }
 
 function escapeCellMd(text: string): string {
@@ -92,7 +107,9 @@ function escapeCellMd(text: string): string {
 export function toMarkdown(t: TableModel): string {
   const row = (cells: string[]) => `| ${cells.map((c) => escapeCellMd(c.trim())).join(" | ")} |`;
   const sep = t.aligns.map((a) => (a === "center" ? ":---:" : a === "right" ? "---:" : a === "left" ? ":---" : "---"));
-  return [row(t.cells[0]), `| ${sep.join(" | ")} |`, ...t.cells.slice(1).map(row)].join("\n");
+  const out = [row(t.cells[0]), `| ${sep.join(" | ")} |`, ...t.cells.slice(1).map(row)];
+  if (t.widths.some((w) => w)) out.push(`<!-- 列の幅: ${t.widths.map((w) => w ?? "auto").join(" ")} -->`);
+  return out.join("\n");
 }
 
 // ---------- HTML の表 ----------
@@ -115,6 +132,14 @@ function encodeEntities(s: string): string {
 export function parseHtmlTable(src: string): TableModel | null {
   if (!/^\s*<table[\s>]/i.test(src) || !/<\/table>\s*$/i.test(src)) return null;
   const rows: { text: string; rs: number; cs: number; align: Align }[][] = [];
+  const colWidths: (number | null)[] = [];
+  const cg = /<colgroup[^>]*>([\s\S]*?)<\/colgroup>/i.exec(src);
+  if (cg) {
+    for (const col of cg[1].matchAll(/<col\b([^>]*)>/gi)) {
+      const m = /width\s*:\s*(\d+)px/i.exec(col[1]) ?? /width\s*=\s*"?(\d+)/i.exec(col[1]);
+      colWidths.push(m ? Math.max(30, Math.min(2000, Number(m[1]))) : null);
+    }
+  }
   for (const tr of src.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const row: { text: string; rs: number; cs: number; align: Align }[] = [];
     for (const td of tr[1].matchAll(/<(td|th)([^>]*)>([\s\S]*?)<\/\1>/gi)) {
@@ -158,12 +183,13 @@ export function parseHtmlTable(src: string): TableModel | null {
   const fixed = merges
     .map((m) => ({ ...m, rs: Math.min(m.rs, height - m.r), cs: Math.min(m.cs, width - m.c) }))
     .filter((m) => m.rs > 1 || m.cs > 1);
-  return { cells, aligns: Array.from({ length: width }, (_, c) => aligns[c] ?? ""), merges: fixed };
+  return { cells, aligns: Array.from({ length: width }, (_, c) => aligns[c] ?? ""), merges: fixed, widths: fitWidths(colWidths, width) };
 }
 
 export function toHtml(t: TableModel): string {
   const covered = coveredSet(t);
   const lines = ["<table>"];
+  if (t.widths.some((w) => w)) lines.push(`<colgroup>${t.widths.map((w) => (w ? `<col style="width:${w}px">` : "<col>")).join("")}</colgroup>`);
   t.cells.forEach((row, r) => {
     const tag = r === 0 ? "th" : "td";
     let s = "<tr>";
@@ -206,8 +232,10 @@ export function findTables(lines: string[]): TableBlock[] {
     if (isTableRow(text) && i + 1 < lines.length && isSeparator(lines[i + 1])) {
       let j = i + 2;
       while (j < lines.length && isTableRow(lines[j])) j++;
-      const model = parseMarkdownTable(lines.slice(i, j));
+      const widths = j < lines.length ? parseWidthLine(lines[j]) : null;
+      const model = parseMarkdownTable(lines.slice(i, j), widths);
       if (model) {
+        if (widths) j++;
         out.push({ startLine: i + 1, endLine: j, model, kind: "md" });
         i = j - 1;
         continue;
@@ -235,11 +263,12 @@ export function emptyTable(rows: number, cols: number): TableModel {
     cells: Array.from({ length: rows }, () => Array<string>(cols).fill("")),
     aligns: Array<Align>(cols).fill(""),
     merges: [],
+    widths: Array<number | null>(cols).fill(null),
   };
 }
 
 function clone(t: TableModel): TableModel {
-  return { cells: t.cells.map((r) => [...r]), aligns: [...t.aligns], merges: t.merges.map((m) => ({ ...m })) };
+  return { cells: t.cells.map((r) => [...r]), aligns: [...t.aligns], merges: t.merges.map((m) => ({ ...m })), widths: [...t.widths] };
 }
 
 export function mergeAt(t: TableModel, r: number, c: number): Merge | null {
@@ -311,6 +340,7 @@ export function insertCol(t: TableModel, at: number): TableModel {
   const n = clone(t);
   for (const row of n.cells) row.splice(at, 0, "");
   n.aligns.splice(at, 0, "");
+  n.widths.splice(at, 0, null);
   for (const m of n.merges) {
     if (m.c >= at) m.c++;
     else if (m.c + m.cs > at) m.cs++;
@@ -326,6 +356,7 @@ export function deleteCol(t: TableModel, at: number): TableModel {
   }
   for (const row of n.cells) row.splice(at, 1);
   n.aligns.splice(at, 1);
+  n.widths.splice(at, 1);
   n.merges = n.merges
     .map((m) => {
       if (m.c > at) return { ...m, c: m.c - 1 };
@@ -367,4 +398,25 @@ export function setAlign(t: TableModel, c: number, align: Align): TableModel {
   const n = clone(t);
   n.aligns[c] = align;
   return n;
+}
+
+/** 列の幅を変える（null で自動に戻す） */
+export function setWidth(t: TableModel, c: number, w: number | null): TableModel {
+  const n = clone(t);
+  n.widths[c] = w === null ? null : Math.max(30, Math.min(2000, Math.round(w)));
+  return n;
+}
+
+export function setWidths(t: TableModel, widths: (number | null)[]): TableModel {
+  const n = clone(t);
+  n.widths = n.widths.map((_, i) => {
+    const w = widths[i];
+    return w === null || w === undefined ? null : Math.max(30, Math.min(2000, Math.round(w)));
+  });
+  return n;
+}
+
+/** 列の幅をすべて自動に戻す */
+export function clearWidths(t: TableModel): TableModel {
+  return setWidths(t, t.widths.map(() => null));
 }

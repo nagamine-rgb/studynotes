@@ -1,6 +1,6 @@
 // Markdown → HTML（閲覧・暗記モード用）
 import MarkdownIt, { type StateBlock, type StateCore, type StateInline } from "markdown-it";
-import { coveredSet, mergeAt, parseHtmlTable } from "./lib/table";
+import { coveredSet, mergeAt, parseHtmlTable, parseWidthLine } from "./lib/table";
 import { parseLink } from "./lib/links";
 import { parseFrontmatter } from "./lib/text";
 
@@ -77,6 +77,12 @@ function htmlTable(state: StateBlock, startLine: number, endLine: number, silent
   const covered = coveredSet(model);
   const open = state.push("table_open", "table", 1);
   open.map = [startLine, end + 1];
+  if (model.widths.some((w) => w)) {
+    open.attrSet("style", `table-layout:fixed;width:${model.widths.reduce<number>((a, w) => a + (w ?? 120), 0)}px`);
+    open.attrJoin("class", "sized");
+    const cg = state.push("html_block", "", 0);
+    cg.content = `<colgroup>${model.widths.map((w) => `<col style="width:${w ?? 120}px">`).join("")}</colgroup>`;
+  }
   state.push("tbody_open", "tbody", 1);
   model.cells.forEach((row, r) => {
     state.push("tr_open", "tr", 1);
@@ -97,9 +103,47 @@ function htmlTable(state: StateBlock, startLine: number, endLine: number, silent
     state.push("tr_close", "tr", -1);
   });
   state.push("tbody_close", "tbody", -1);
-  state.push("table_close", "table", -1);
+  const close = state.push("table_close", "table", -1);
+  if (model.widths.some((w) => w)) close.meta = { sized: true };
   state.line = end + 1;
   return true;
+}
+
+/** 表のすぐ下の <!-- 列の幅: … --> は表示せず、表の列の幅にする */
+function widthLine(state: StateBlock, startLine: number, _endLine: number, silent: boolean): boolean {
+  const text = state.src.slice(state.bMarks[startLine] + state.tShift[startLine], state.eMarks[startLine]);
+  const widths = parseWidthLine(text);
+  if (!widths) return false;
+  if (silent) return true;
+  const t = state.push("col_widths", "", 0);
+  t.meta = { widths };
+  t.hidden = true;
+  state.line = startLine + 1;
+  return true;
+}
+
+function applyWidths(state: StateCore) {
+  const toks = state.tokens;
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].type !== "col_widths" || toks[i - 1]?.type !== "table_close") continue;
+    const widths = (toks[i].meta as { widths: (number | null)[] }).widths;
+    let j = i - 1;
+    while (j >= 0 && toks[j].type !== "table_open") j--;
+    if (j < 0) continue;
+    const total = widths.reduce<number>((s2, w) => s2 + (w ?? 120), 0);
+    toks[j].attrSet("style", `table-layout:fixed;width:${total}px`);
+    toks[j].attrJoin("class", "sized");
+    toks[i - 1].meta = { sized: true };
+    // 最初の行のセルに幅を付ける
+    let c = 0;
+    for (let k = j; k < i; k++) {
+      if (toks[k].type === "tr_close") break;
+      if (toks[k].type !== "th_open" && toks[k].type !== "td_open") continue;
+      const w = widths[c++] ?? 120;
+      const old = toks[k].attrGet("style");
+      toks[k].attrSet("style", `${old ? `${old};` : ""}width:${w}px`);
+    }
+  }
 }
 
 function sourceLines(state: StateCore) {
@@ -128,6 +172,14 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 md.inline.ruler.before("link", "wikilink", wikilink);
 md.inline.ruler.before("html_inline", "br_tag", brTag);
 md.block.ruler.before("table", "html_table", htmlTable, { alt: ["paragraph", "reference"] });
+md.block.ruler.before("table", "width_line", widthLine, { alt: ["paragraph", "reference", "blockquote"] });
+md.core.ruler.push("apply_widths", applyWidths);
+md.renderer.rules.col_widths = () => "";
+// 列の幅を決めた表は、はみ出したら横スクロールできる枠で囲む
+md.renderer.rules.table_open = (tokens, idx, o, _e, self) =>
+  `${String(tokens[idx].attrGet("class") ?? "").includes("sized") ? '<div class="table-scroll">' : ""}${self.renderToken(tokens, idx, o)}`;
+md.renderer.rules.table_close = (tokens, idx, o, _e, self) =>
+  `${self.renderToken(tokens, idx, o)}${(tokens[idx].meta as { sized?: boolean } | null)?.sized ? "</div>\n" : ""}`;
 md.inline.ruler.before("emphasis", "mark", delimited("==", "==", "mark"));
 md.inline.ruler.before("emphasis", "cloze", delimited("{{", "}}", "cloze"));
 md.core.ruler.push("source_lines", sourceLines);

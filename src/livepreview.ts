@@ -4,7 +4,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemir
 import { parseLink } from "./lib/links";
 import { createImageView } from "./imageview";
 import { findTables } from "./lib/table";
-import { TableWidget } from "./tablewidget";
+import { TableWidget, tableRoom } from "./tablewidget";
 
 export interface LivePreviewOptions {
   linkExists(target: string): boolean;
@@ -389,6 +389,7 @@ export function livePreview(opts: LivePreviewOptions): Extension {
   });
   return [
     field,
+    tableRoom,
     EditorView.domEventHandlers({
       focus: (_e, view) => {
         queueMicrotask(() => view.dispatch({ effects: setFocused.of(true) }));

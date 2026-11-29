@@ -546,8 +546,12 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .mobile .cf-actions .btn { height: 40px; }
 
 /* ---- 表（編集画面） ---- */
-.cm-table-wrap { overflow-x: auto; padding: 6px 0 12px; line-height: 1.6; }
-.cm-table { border-collapse: collapse; min-width: 50%; max-width: none; }
+/* 表は本文の幅（760px）を超えてペインの幅いっぱいまで使える */
+.cm-table-wrap { width: var(--table-room, 100%); overflow-x: auto; padding: 6px 0 12px; line-height: 1.6; }
+.cm-table { border-collapse: collapse; min-width: min(100%, 480px); }
+.cm-col-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+.cm-col-resize:hover, .cm-col-resize.active { background: var(--accent); opacity: 0.45; }
+.mobile .cm-col-resize { right: -8px; width: 16px; }
 .cm-table th, .cm-table td {
   border: 1px solid var(--border-strong); padding: 6px 10px; min-width: 64px; vertical-align: top;
   text-align: left; cursor: text; position: relative;
@@ -574,3 +578,8 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .note td img.embed, .note th img.embed { border-radius: 6px; margin: 2px 0; display: inline-block; }
 .note td img.embed:not([width]), .note th img.embed:not([width]) { width: 200px; }
 .note th, .note td { vertical-align: top; }
+/* 列の幅を決めた表：はみ出す分は横にスクロール */
+.note table.sized { display: table; max-width: none; }
+.note .table-scroll { overflow-x: auto; margin: 0 0 1em; }
+.note .table-scroll table.sized { margin: 0; }
+.cm-cell .cm-image-frame { max-width: 100%; }

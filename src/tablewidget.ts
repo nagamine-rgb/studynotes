@@ -1,7 +1,7 @@
 // 編集画面の表：マス目で表示し、セルをクリックしてそのまま書ける。
 // 右クリックで行・列の追加と削除、セルの結合と解除。セルの中の画像は大きさを変えられる。
 import { EditorSelection } from "@codemirror/state";
-import { type EditorView, WidgetType } from "@codemirror/view";
+import { type EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { createImageView } from "./imageview";
 import { parseLink } from "./lib/links";
 import * as T from "./lib/table";
@@ -12,6 +12,10 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
 const EMBED_RE = /!\[\[([^\[\]\n]+)\]\]/g;
 /** 表のセルに貼った画像の最初の幅 */
 const CELL_IMAGE_WIDTH = 200;
+/** 幅を決めた表で、幅のない列（後から足した列など）の幅 */
+const DEFAULT_COL = 120;
+/** セルの左右の余白と罫線 */
+const CELL_PAD = 22;
 
 /** 書き換えた直後に、新しい表のこのセルを編集状態にする */
 let pendingFocus: { source: string; r: number; c: number } | null = null;
@@ -81,6 +85,26 @@ function setEmbedWidth(text: string, k: number, w: number | null): string {
   });
 }
 
+/** 表は本文の幅（760px）を超えて、ペインの幅いっぱいまで使える。その幅を CSS 変数で渡す */
+export const tableRoom = ViewPlugin.fromClass(
+  class {
+    private ro: ResizeObserver;
+    constructor(readonly view: EditorView) {
+      this.ro = new ResizeObserver(() => this.measure());
+      this.ro.observe(view.scrollDOM);
+      this.measure();
+    }
+    measure() {
+      const pad = parseFloat(getComputedStyle(this.view.contentDOM).paddingLeft) || 0;
+      const room = Math.max(200, this.view.scrollDOM.clientWidth - pad * 2);
+      this.view.dom.style.setProperty("--table-room", `${room}px`);
+    }
+    destroy() {
+      this.ro.disconnect();
+    }
+  },
+);
+
 export class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
@@ -109,6 +133,7 @@ export class TableWidget extends WidgetType {
 class TableView {
   dom: HTMLElement;
   private table: HTMLTableElement;
+  private colgroup: HTMLTableColElement;
   /** 今の中身（セルで打った文字もすぐここに入る） */
   private model: T.TableModel;
   private editing: { r: number; c: number; ta: HTMLTextAreaElement } | null = null;
@@ -129,6 +154,7 @@ class TableView {
     (this.dom as HTMLElement & { tableView?: TableView }).tableView = this;
     this.table = document.createElement("table");
     this.table.className = "cm-table";
+    this.colgroup = document.createElement("colgroup");
     this.dom.append(this.table);
     this.render();
     this.table.addEventListener("mousedown", (e) => this.onMouseDown(e));
@@ -154,7 +180,8 @@ class TableView {
   // ---------- 表示 ----------
 
   private render(): void {
-    this.table.replaceChildren();
+    this.table.replaceChildren(this.colgroup);
+    this.applyLayout();
     const covered = T.coveredSet(this.model);
     this.model.cells.forEach((row, r) => {
       const tr = document.createElement("tr");
@@ -175,6 +202,21 @@ class TableView {
       this.table.append(tr);
     });
     this.paintSelection();
+  }
+
+  /** 列の幅を表に反映する */
+  private applyLayout(): void {
+    // 幅を一度でも変えた表は、全部の列を決まった幅で表示する（自動だと広げた分が縮められてしまうため）
+    const fixed = this.model.widths.some((w) => w);
+    this.colgroup.replaceChildren(
+      ...this.model.widths.map((w) => {
+        const col = document.createElement("col");
+        if (fixed) col.style.width = `${w ?? DEFAULT_COL}px`;
+        return col;
+      }),
+    );
+    this.table.style.tableLayout = fixed ? "fixed" : "";
+    this.table.style.width = fixed ? `${this.model.widths.reduce<number>((a, w) => a + (w ?? DEFAULT_COL), 0)}px` : "";
   }
 
   private cellEl(r: number, c: number): HTMLTableCellElement | null {
@@ -221,6 +263,10 @@ class TableView {
             width,
             onWidth: (w) => {
               this.model = T.setCell(this.model, r, c, setEmbedWidth(this.model.cells[r][c], idx, w));
+              // 列の幅を決めてある表では、画像が入るように列も広げる
+              const col = this.model.widths[c];
+              const span = T.mergeAt(this.model, r, c)?.cs ?? 1;
+              if (span === 1 && col && w && w + CELL_PAD > col) this.model = T.setWidth(this.model, c, w + CELL_PAD);
               this.write();
             },
             maxWidth: () => Math.max(160, Math.floor(this.view.contentDOM.getBoundingClientRect().width - 120)),
@@ -238,6 +284,82 @@ class TableView {
     }
     addText(text.slice(last));
     td.append(box);
+    this.addResizer(td, c);
+  }
+
+  // ---------- 列の幅 ----------
+
+  /** セルの右端に、列の幅を変えるつまみを付ける */
+  private addResizer(td: HTMLElement, c: number): void {
+    const col = c + ((td as HTMLTableCellElement).colSpan || 1) - 1;
+    const h = document.createElement("span");
+    h.className = "cm-col-resize";
+    h.title = "ドラッグで列の幅を変える／ダブルクリックで全部の列を自動の幅に戻す";
+    h.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    h.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!this.model.widths.some((w) => w)) return;
+      this.editing = null;
+      this.model = T.clearWidths(this.model);
+      this.write();
+    });
+    h.addEventListener("pointerdown", (e) => this.startResize(e, h, col));
+    td.append(h);
+  }
+
+  /** 列の今の幅（結合していないセルで測る） */
+  private columnWidth(col: number): number {
+    for (const td of this.table.querySelectorAll<HTMLTableCellElement>(`[data-c="${col}"]`)) {
+      if (td.colSpan === 1) return td.getBoundingClientRect().width;
+    }
+    return this.model.widths[col] ?? 120;
+  }
+
+  private startResize(e: PointerEvent, handle: HTMLElement, col: number): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add("active");
+    // 今の見た目の幅で全部の列を固定してから、つかんだ列だけ変える
+    const widths = this.model.widths.map((w, i) => w ?? Math.round(this.columnWidth(i)));
+    const cols = [...this.colgroup.children] as HTMLElement[];
+    const apply = () => {
+      widths.forEach((w, i) => cols[i] && (cols[i].style.width = `${w}px`));
+      this.table.style.tableLayout = "fixed";
+      this.table.style.width = `${widths.reduce((a, b) => a + b, 0)}px`;
+    };
+    apply();
+    const startX = e.clientX;
+    const startW = widths[col];
+    let w = startW;
+    const move = (ev: PointerEvent) => {
+      w = Math.max(40, Math.round(startW + ev.clientX - startX));
+      widths[col] = w;
+      apply();
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.classList.remove("active");
+      if (Math.abs(w - startW) < 2) {
+        this.applyLayout();
+        return;
+      }
+      if (this.editing) {
+        const { r, c, ta } = this.editing;
+        this.model = T.setCell(this.model, r, c, ta.value);
+        this.editing = null;
+      }
+      this.model = T.setWidths(this.model, widths);
+      this.write();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
   }
 
   // ---------- 書き込み ----------
@@ -293,6 +415,7 @@ class TableView {
     ta.rows = 1;
     ta.spellcheck = false;
     td.replaceChildren(ta);
+    this.addResizer(td, c);
     td.classList.add("editing");
     const fit = () => {
       ta.style.height = "auto";
@@ -539,6 +662,7 @@ class TableView {
       ["左揃え", apply((t) => T.setAlign(t, cell.c, "left"))],
       ["中央揃え", apply((t) => T.setAlign(t, cell.c, "center"))],
       ["右揃え", apply((t) => T.setAlign(t, cell.c, "right"))],
+      ["列の幅を自動に戻す", apply((t) => T.clearWidths(t)), !this.model.widths.some((w) => w)],
       null,
       ["表を削除", () => this.removeTable()],
     );

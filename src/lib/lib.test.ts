@@ -155,6 +155,28 @@ describe("diff", () => {
 import * as T from "./table";
 import { renameEmbeds } from "./links";
 
+describe("table widths", () => {
+  it("keeps column widths in a comment line (markdown) or colgroup (html)", () => {
+    let t = T.setWidth(T.emptyTable(2, 3), 0, 120);
+    t = T.setWidth(t, 2, 80);
+    const md = T.serialize(t);
+    expect(md.split("\n").pop()).toBe("<!-- 列の幅: 120 auto 80 -->");
+    const found = T.findTables(["x", "", ...md.split("\n"), "after"]);
+    expect(found[0].endLine).toBe(6);
+    expect(found[0].model.widths).toEqual([120, null, 80]);
+    expect(T.insertCol(t, 1).widths).toEqual([120, null, null, 80]);
+    expect(T.serialize(T.setWidth(t, 0, null)).includes("列の幅")).toBe(true);
+    expect(T.serialize(T.setWidth(T.setWidth(t, 0, null), 2, null)).includes("列の幅")).toBe(false);
+    const html = T.serialize(T.mergeCells(t, 0, 0, 0, 1));
+    expect(html.split("\n")[1]).toBe('<colgroup><col style="width:120px"><col><col style="width:80px"></colgroup>');
+    expect(T.parseHtmlTable(html)!.widths).toEqual([120, null, 80]);
+    const r = renderNote(md + "\n\nnext", { resolve: () => null, imageSrc: () => null });
+    expect(r).not.toContain("列の幅");
+    expect(r).toContain('style="width:120px"');
+    expect(r).toContain("<p");
+  });
+});
+
 describe("table", () => {
   const md = "| 科目 | 評価 |\n| --- | :---: |\n| 物理 | A |\n| ![[図.png\\|200]] | x\\|y<br>z |";
   it("parses and writes markdown tables", () => {
