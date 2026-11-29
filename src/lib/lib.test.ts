@@ -229,3 +229,13 @@ describe("table", () => {
     expect(T.expandRect(T.mergeCells(T.emptyTable(3, 3), 0, 0, 1, 1), 1, 1, 2, 2)).toEqual({ r1: 0, c1: 0, r2: 2, c2: 2 });
   });
 });
+
+describe("shiori conflict names", () => {
+  it("detects copies named by the encrypted vault", () => {
+    const c = findConflicts(["日記/今日.md", "日記/今日 (競合コピー 2).md", "attachments/a.png", "attachments/a (競合コピー 3).png"]);
+    expect(c.map((x) => [x.path, x.original])).toEqual([
+      ["attachments/a (競合コピー 3).png", "attachments/a.png"],
+      ["日記/今日 (競合コピー 2).md", "日記/今日.md"],
+    ]);
+  });
+});

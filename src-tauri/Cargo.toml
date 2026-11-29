@@ -22,6 +22,9 @@ sha2 = "0.10"
 base64 = "0.22"
 chrono = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+zeroize = "1"
 
 # PC だけで使うもの（Android ではごみ箱・資格情報マネージャーを使わない）
 [target.'cfg(not(target_os = "android"))'.dependencies]

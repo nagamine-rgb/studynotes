@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "dev:shiori": "vite --mode shiori",
+    "build:shiori": "tsc --noEmit && vite build --mode shiori"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

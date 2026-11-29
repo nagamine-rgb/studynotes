@@ -1,4 +1,5 @@
 // 左パネル：フォルダ構造のエクスプローラーと全文検索
+import { APP_NAME, SHIORI } from "./flavor";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, errorText } from "./api";
@@ -307,7 +308,7 @@ export class Explorer {
       }
       items.push(["名前の変更（F2）", () => this.startRename(path)]);
       items.push(["削除（Delete）", () => void this.remove(path)]);
-      items.push(["エクスプローラーで表示", () => void api.absPath(path).then((p) => revealItemInDir(p)).catch((err) => toast(errorText(err), "error"))]);
+      if (!SHIORI) items.push(["エクスプローラーで表示", () => void api.absPath(path).then((p) => revealItemInDir(p)).catch((err) => toast(errorText(err), "error"))]);
     }
     this.showMenu(e.clientX, e.clientY, items);
   }
@@ -414,7 +415,7 @@ export class Explorer {
 
   async remove(path: string): Promise<void> {
     const label = isNote(path) ? noteName(path) : fileName(path);
-    const ok = await ask(`「${label}」をごみ箱に移動しますか？`, { title: "StudyNotes", kind: "warning", okLabel: "ごみ箱へ", cancelLabel: "キャンセル" });
+    const ok = await ask(`「${label}」をごみ箱に移動しますか？`, { title: APP_NAME, kind: "warning", okLabel: "ごみ箱へ", cancelLabel: "キャンセル" });
     if (!ok) return;
     try {
       await vault.remove(path);

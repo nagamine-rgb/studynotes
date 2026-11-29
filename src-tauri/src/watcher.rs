@@ -7,7 +7,7 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
@@ -38,7 +38,8 @@ pub fn changed_path(root: &Path, abs: &Path) -> Option<String> {
 }
 
 impl VaultWatcher {
-    pub fn start(app: AppHandle, root: PathBuf) -> Result<Self, String> {
+    /// map：変わった実パスを、画面に知らせるノートのパスにする（暗号化フォルダでは中を読んで調べる）
+    pub fn start(app: AppHandle, root: PathBuf, map: Arc<dyn Fn(&Path) -> Vec<String> + Send + Sync>) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
         let mut watcher = notify::recommended_watcher(tx).map_err(|e| format!("フォルダの監視を開始できません: {e}"))?;
         watcher
@@ -49,7 +50,9 @@ impl VaultWatcher {
             let collect = |res: notify::Result<Event>, out: &mut BTreeSet<String>| {
                 if let Ok(ev) = res {
                     if is_relevant(&ev.kind) {
-                        out.extend(ev.paths.iter().filter_map(|p| changed_path(&root, p)));
+                        for p in &ev.paths {
+                            out.extend(map(p));
+                        }
                     }
                 }
             };

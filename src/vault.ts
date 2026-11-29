@@ -1,6 +1,7 @@
 // ノートフォルダの中身（一覧・本文・リンク索引）をメモリに持つ
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type Entry } from "./api";
+import { SHIORI } from "./flavor";
 import { type Conflict, findConflicts } from "./lib/conflicts";
 import { dirName, extractLinks, fileName, joinPath, noteName, renameLinks, resolveLink } from "./lib/links";
 
@@ -97,6 +98,8 @@ class Vault {
   imageSrc(name: string): string | null {
     const path = this.imagePath(name);
     if (!path) return null;
+    // Shiori：暗号化された画像は、アプリの中でだけ復号して表示する
+    if (SHIORI) return convertFileSrc(path, "snimg");
     const hit = { path };
     const sep = this.root.includes("\\") ? "\\" : "/";
     return convertFileSrc(`${this.root}${sep}${hit.path.split("/").join(sep)}`);

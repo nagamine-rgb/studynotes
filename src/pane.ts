@@ -1,4 +1,6 @@
 // ノートペイン：編集（ライブプレビュー）と暗記の2モード
+import { APP_NAME, SHIORI, T } from "./flavor";
+import { showImageViewer } from "./dialogs";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, errorText, fileToBase64 } from "./api";
@@ -55,7 +57,7 @@ export class Pane {
     this.pathEl = h("div", { class: "pane-path" });
     this.backBtn = iconButton("back", "戻る（Alt+←）", () => void this.goBack());
     this.fwdBtn = iconButton("forward", "進む（Alt+→）", () => void this.goForward());
-    this.maskBtn = h("button", { class: "btn mask-btn", type: "button", title: "暗記モード（Ctrl+M）", onclick: () => this.toggleMask() }, "暗記");
+    this.maskBtn = h("button", { class: "btn mask-btn", type: "button", title: T.maskTitle, onclick: () => this.toggleMask() }, T.mask);
     const header = h(
       "div",
       { class: "pane-header" },
@@ -69,13 +71,13 @@ export class Pane {
     const maskBar = h(
       "div",
       { class: "mask-bar" },
-      h("span", { class: "mask-label" }, "暗記モード"),
+      h("span", { class: "mask-label" }, T.maskMode),
       this.progressEl,
       h("span", { class: "spacer" }),
       h("button", { class: "btn small", type: "button", title: "次を表示（Space）", onclick: () => this.revealNext() }, "次を表示"),
       h("button", { class: "btn small", type: "button", onclick: () => this.revealAll(true) }, "すべて表示"),
       h("button", { class: "btn small", type: "button", onclick: () => this.revealAll(false) }, "すべて隠す"),
-      h("button", { class: "btn small primary", type: "button", title: "暗記モードを終える（Ctrl+M）", onclick: () => this.toggleMask() }, "編集に戻る"),
+      h("button", { class: "btn small primary", type: "button", title: T.maskEnd, onclick: () => this.toggleMask() }, "編集に戻る"),
     );
     this.maskHost = h("div", { class: "mask-host" }, h("div", { class: "mask-scroll", tabindex: -1 }, this.article), maskBar);
     const empty = h(
@@ -199,7 +201,7 @@ export class Pane {
     }
     if (this.dirty) {
       const reload = await ask("このノートはほかのアプリで変更されました。\n外部の内容を読み込みますか？\n（いいえ：アプリで編集中の内容を残す）", {
-        title: "StudyNotes",
+        title: APP_NAME,
         kind: "warning",
       });
       if (!reload) {
@@ -306,6 +308,13 @@ export class Pane {
 
   /** 画像を Windows に関連付けられたアプリ（フォトなど）で開く */
   openImage(name: string): void {
+    if (SHIORI) {
+      // 暗号化した画像は外のアプリには渡さず、アプリの中で大きく表示する
+      const src = vault.imageSrc(name);
+      if (src) showImageViewer(src, name);
+      else toast(`画像が見つかりません: ${name}`, "error");
+      return;
+    }
     if (/^https?:\/\//i.test(name)) {
       void openUrl(name);
       return;
@@ -392,7 +401,7 @@ export class Pane {
     this.titleEl.textContent = has ? noteName(this.path!) : "（空）";
     this.pathEl.textContent = has ? this.path! : "";
     this.maskBtn.setAttribute("aria-pressed", String(this.masked));
-    this.maskBtn.textContent = this.masked ? "暗記 ON" : "暗記";
+    this.maskBtn.textContent = this.masked ? T.maskOn : T.mask;
     this.maskBtn.disabled = !has;
     this.backBtn.disabled = this.back.length === 0;
     this.fwdBtn.disabled = this.fwd.length === 0;

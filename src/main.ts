@@ -23,6 +23,9 @@ import {
   type PaneId,
 } from "./settings";
 import { vault } from "./vault";
+import { APP_NAME, diaryDateOf, diaryPath, diaryTemplate, SHIORI, T, ymd } from "./flavor";
+import { DiaryCalendar } from "./calendar";
+import { showSetup, showUnlock } from "./lock";
 
 const WELCOME_NOTE = `# はじめに
 
@@ -46,6 +49,25 @@ StudyNotes へようこそ。ノートはこのフォルダの中に、普通の
 
 ## AI
 上のメニューの「AI」ボタン（**Ctrl+Shift+A**）で、いま開いているノートの誤字チェックや、ノートについての質問ができます。⚙ 設定でAIサービスとAPIキーを選んでください。
+`;
+
+const SHIORI_WELCOME = `# はじめに
+
+Shiori へようこそ。秘密の日記と創作のためのノートです。
+
+## 鍵
+- このフォルダのノートと画像は、**ファイル名も含めてすべて暗号化**して保存されます。同期フォルダの中を見ても、名前も中身も分かりません
+- 上の［ロック］で、すぐに鍵をかけられます。しばらく操作しないと自動でロックします（⚙ 設定で変えられます）
+- パスコードを忘れたら、最初に控えた**回復キー**でだけ開けます
+
+## 日記
+- 上の［今日の日記］で、今日の日記を開きます（なければ作ります）
+- 左上のカレンダーで、日記を書いた日に下線が付きます。日付を押すとその日の日記を開きます
+
+## 書き方
+- [[ と打つとノート名の候補が出て、ノート同士をリンクできます。例：[[キャラ設定]]
+- ==ネタバレ== のように == で囲むと、［隠す］（**Ctrl+M**）で隠れます
+- 行の頭で / を打つと表を入れられます。画像は **Ctrl+V** で貼れます
 `;
 
 class App {
@@ -124,14 +146,20 @@ class App {
       "header",
       { class: "toolbar" },
       iconButton("sidebar", "エクスプローラーの表示切替（Ctrl+Shift+E）", () => this.toggleExplorer()),
-      h("div", { class: "brand" }, h("strong", {}, "StudyNotes"), this.vaultLabel),
+      h("div", { class: "brand" }, SHIORI ? h("span", { class: "ribbon", "aria-hidden": "true" }) : null, h("strong", {}, APP_NAME), this.vaultLabel),
       h("div", { class: "spacer" }),
+      SHIORI ? h("button", { class: "btn", type: "button", title: "今日の日記を開く（なければ作る）", onclick: () => void this.openDiary(new Date(), false) }, icon("calendar", 15), "今日の日記") : null,
       h("button", { class: "btn", type: "button", title: "新規ノート（Ctrl+N）", onclick: () => void this.newNote() }, icon("plus", 15), "新規"),
       h("button", { class: "btn", type: "button", title: "ノート名で検索（Ctrl+P）", onclick: () => this.quickOpen() }, icon("search", 15), "検索", h("kbd", {}, "Ctrl+P")),
       this.splitBtn,
       this.aiBtn,
+      SHIORI ? h("button", { class: "btn lock-btn", type: "button", title: "今すぐロックする", onclick: () => void this.lockNow() }, icon("lock", 15), "ロック") : null,
       iconButton("settings", "設定（Ctrl+,）", () => this.openSettings()),
     );
+    if (SHIORI) {
+      const cal = new DiaryCalendar({ open: (d, other) => void this.openDiary(d, other) });
+      this.explorer.el.prepend(cal.el);
+    }
     const explorerResizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: "ドラッグで幅を変更" });
     this.explorerWrap = h("div", { class: "explorer-wrap" }, this.explorer.el, explorerResizer);
     this.divider = h("div", { class: "pane-divider", role: "separator", "aria-orientation": "vertical", title: "ドラッグで幅を変更／ダブルクリックで半分ずつ" });
@@ -142,7 +170,7 @@ class App {
       this.statusMsg,
       this.statusCount,
       h("span", { class: "spacer" }),
-      h("span", { class: "hints" }, "Ctrl+クリック：反対側に開く ・ Ctrl+M：暗記 ・ Ctrl+H：キーワード ・ Ctrl+Shift+A：AI"),
+      h("span", { class: "hints" }, `Ctrl+クリック：反対側に開く ・ ${T.maskHint} ・ Ctrl+H：キーワード ・ Ctrl+Shift+A：AI`),
     );
     const center = h("div", { class: "center" }, this.panesEl, this.format.el);
     this.backdrop = h("div", { class: "drawer-backdrop", onclick: () => this.closeDrawer() });
@@ -239,7 +267,7 @@ class App {
     saveWorkspace();
     this.explorer.render();
     const path = this.active.path;
-    document.title = path ? `${noteName(path)} - StudyNotes` : "StudyNotes";
+    document.title = path ? `${noteName(path)} - ${APP_NAME}` : APP_NAME;
   }
 
   refreshPreviews(): void {
@@ -398,6 +426,7 @@ class App {
       changeVault: () => void this.chooseVault(),
       changed: () => this.refreshPreviews(),
       mobile: this.mobile,
+      lockNow: () => void this.lockNow(),
     });
   }
 
@@ -410,8 +439,81 @@ class App {
     if (p) await this.openVault(p);
   }
 
+  /** Shiori：フォルダの鍵を開ける（初めてならパスコードを決める）。false なら開けなかった */
+  private async ensureUnlocked(path: string): Promise<boolean> {
+    let kind: string;
+    try {
+      kind = await api.cryptProbe(path);
+    } catch (e) {
+      toast(errorText(e), "error");
+      showWelcome(this);
+      return false;
+    }
+    const opts = { changeFolder: () => void this.chooseVault() };
+    if (kind === "vault") return showUnlock(path, opts);
+    if (kind === "empty") return showSetup(path, opts);
+    toast("Shiori では、空のフォルダか Shiori で作ったフォルダを選んでください（ほかのファイルが入っています）", "error");
+    showWelcome(this);
+    return false;
+  }
+
+  /** Shiori：今すぐロック（保存してから鍵を閉じ、画面のメモリも消すため読み込み直す） */
+  async lockNow(): Promise<void> {
+    if (!SHIORI || this.locking) return;
+    this.locking = true;
+    try {
+      await Promise.race([this.flushAll(), new Promise((r) => setTimeout(r, 3000))]);
+    } catch {
+      /* 保存エラーは通知済み */
+    }
+    await api.cryptLock().catch(() => {});
+    location.reload();
+  }
+
+  private locking = false;
+  private lastActive = Date.now();
+  private hiddenAt: number | null = null;
+
+  /** Shiori：操作がない時間が続いたら、またはスマホでアプリから離れたらロック */
+  private startAutoLock(): void {
+    const touch = () => (this.lastActive = Date.now());
+    for (const ev of ["keydown", "mousedown", "wheel", "touchstart", "pointermove"]) window.addEventListener(ev, touch, { passive: true, capture: true });
+    window.setInterval(() => {
+      const min = settings.lockMinutes;
+      if (min > 0 && Date.now() - this.lastActive > min * 60_000) void this.lockNow();
+    }, 10_000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.hiddenAt = Date.now();
+      else {
+        const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+        this.hiddenAt = null;
+        if (this.mobile && away >= 30_000) void this.lockNow();
+      }
+    });
+  }
+
+  /** Shiori：その日の日記を開く（なければ作る） */
+  async openDiary(date: Date, other: boolean): Promise<void> {
+    const key = ymd(date);
+    let path = vault.notePaths().find((p) => diaryDateOf(p) === key) ?? null;
+    if (!path) {
+      try {
+        const target = diaryPath(date);
+        const dir = target.slice(0, target.lastIndexOf("/"));
+        path = await vault.createNote(dir, key, diaryTemplate(date));
+      } catch (e) {
+        toast(errorText(e), "error");
+        return;
+      }
+    }
+    await this.openPath(path, other);
+    this.explorer.reveal(path);
+    this.closeDrawer();
+  }
+
   async openVault(path: string): Promise<void> {
     for (const p of Object.values(this.panes)) await p.flush();
+    if (SHIORI && !(await this.ensureUnlocked(path))) return;
     try {
       await vault.open(path);
     } catch (e) {
@@ -429,7 +531,7 @@ class App {
     this.vaultLabel.textContent = vault.root;
     if (vault.notes.size === 0) {
       try {
-        await vault.createNote("", "はじめに", WELCOME_NOTE);
+        await vault.createNote("", "はじめに", SHIORI ? SHIORI_WELCOME : WELCOME_NOTE);
         workspace.panes.L = { path: "はじめに.md", masked: false };
       } catch {
         /* 無視 */
@@ -453,7 +555,13 @@ class App {
     this.unlisten = await listen<string[]>("vault-changed", (e) => void this.onExternalChange(e.payload));
     this.knownConflicts = new Set();
     this.checkConflicts();
+    if (SHIORI && !this.autoLockStarted) {
+      this.autoLockStarted = true;
+      this.startAutoLock();
+    }
   }
+
+  private autoLockStarted = false;
 
   private async onExternalChange(paths: string[]): Promise<void> {
     const updated = new Set(await vault.refresh(paths));
@@ -508,13 +616,19 @@ function showWelcome(app: App): void {
     h(
       "div",
       { class: "welcome" },
-      h("div", { class: "welcome-card" }, h("h1", {}, "StudyNotes"), h("p", {}, "シンプルな学習用ノート"), h("p", { class: "muted" }, app.mobile ? "Dropsync などで同期しているノートのフォルダを選んでください。" : "ノートを保存するフォルダを選んでください。中のノートは普通の .md ファイルなので、ほかのアプリでも開けます。"), pick),
+      SHIORI
+        ? h("div", { class: "welcome-card" }, h("h1", {}, "Shiori"), h("p", {}, "秘密の日記と創作のノート"), h("p", { class: "muted" }, "ノートを保存するフォルダを選んでください。はじめて使うときは空のフォルダを選びます。中身はファイル名も含めてすべて暗号化され、Shiori 以外では読めません。"), pick)
+        : h("div", { class: "welcome-card" }, h("h1", {}, "StudyNotes"), h("p", {}, "シンプルな学習用ノート"), h("p", { class: "muted" }, app.mobile ? "Dropsync などで同期しているノートのフォルダを選んでください。" : "ノートを保存するフォルダを選んでください。中のノートは普通の .md ファイルなので、ほかのアプリでも開けます。"), pick),
     ),
   );
   pick.focus();
 }
 
 async function main(): Promise<void> {
+  if (SHIORI) {
+    document.body.classList.add("flavor-shiori");
+    document.title = APP_NAME;
+  }
   await loadSettings();
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);

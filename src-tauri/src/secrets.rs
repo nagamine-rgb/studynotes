@@ -1,6 +1,20 @@
 //! APIキーを Windows の資格情報マネージャーに保存する（Android 版は AI 機能なし）。
 #[cfg(not(target_os = "android"))]
 use keyring::Entry;
+use std::sync::OnceLock;
+
+/// 資格情報マネージャーでの保存名。StudyNotes と Shiori で分ける（同時に使っても混ざらない）
+static SERVICE: OnceLock<String> = OnceLock::new();
+
+pub fn set_service(identifier: &str) {
+    let name = if identifier.ends_with(".studynotes") { "StudyNotes" } else { "Shiori" };
+    let _ = SERVICE.set(name.to_string());
+}
+
+#[allow(dead_code)]
+fn service() -> &'static str {
+    SERVICE.get().map(|s| s.as_str()).unwrap_or("StudyNotes")
+}
 
 
 #[cfg(target_os = "android")]
@@ -20,10 +34,9 @@ mod imp {
 mod imp {
     use super::*;
 
-    const SERVICE: &str = "StudyNotes";
 
 fn entry(provider: &str) -> Result<Entry, String> {
-    Entry::new(SERVICE, provider).map_err(|e| format!("資格情報を扱えません: {e}"))
+    Entry::new(service(), provider).map_err(|e| format!("資格情報を扱えません: {e}"))
 }
 
 pub fn get(provider: &str) -> Result<String, String> {
