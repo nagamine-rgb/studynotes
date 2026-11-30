@@ -1,6 +1,6 @@
 // `tauri android init` で生成された Android プロジェクトに、StudyNotes 用の設定を書き足す（CI で実行）
 //  1. Dropsync などの同期フォルダを読み書きするための「すべてのファイルへのアクセス」権限
-//  2. 起動時に、その権限がなければ許可画面を開く（MainActivity）
+//  2. 起動時に、その権限がなければ許可画面を開く／画面をステータスバー・ナビゲーションバーの内側に収める（MainActivity）
 //  3. リリース用の署名（keystore.properties があるとき）
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -58,19 +58,54 @@ writeFileSync(
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    fitSystemBars()
     requestStorageAccess()
   }
 
-  // 同期フォルダ（例：/storage/emulated/0/Dropsync）を読み書きできるよう、
+  // Android 15 からはアプリが画面の端（ステータスバー・ナビゲーションバーの裏）まで広がる。
+  // バーとキーボードの高さぶん内側に寄せ、アプリのボタンがバーに隠れたり押せなくなったりしないようにする。
+  // どの Android でも同じ動きになるよう、古い版でも端まで広げてから寄せる。
+  @Suppress("DEPRECATION")
+  private fun fitSystemBars() {
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.statusBarColor = Color.TRANSPARENT
+    window.navigationBarColor = Color.TRANSPARENT
+    val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val rednote = packageName.endsWith("rednote")
+    // バーの裏の色：RedNote は黒いヘッダーに合わせる。StudyNotes は画面の地の色
+    val bg = if (rednote) "#1C1917" else if (night) "#26262A" else "#FFFFFF"
+    window.decorView.setBackgroundColor(Color.parseColor(bg))
+    val darkBars = rednote || night
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+      isAppearanceLightStatusBars = !darkBars
+      isAppearanceLightNavigationBars = !darkBars
+    }
+    val content = findViewById<View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+      v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+      WindowInsetsCompat.CONSUMED
+    }
+    ViewCompat.requestApplyInsets(content)
+  }
+
+  // 同期フォルダ（例：FolderSync の /storage/emulated/0/Documents/StudyNotes）を読み書きできるよう、
   // 「すべてのファイルへのアクセス」が未許可なら設定画面を開く
   private fun requestStorageAccess() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
