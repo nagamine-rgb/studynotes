@@ -1,12 +1,12 @@
 // Ctrl+P のノート検索、設定画面
-import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, errorText } from "./api";
 import { h, icon, toast } from "./dom";
 import { dirName, noteName } from "./lib/links";
 import { fuzzyScore } from "./lib/text";
-import { REDNOTE, T } from "./flavor";
-import { recoveryKeyView } from "./lock";
+import { T } from "./flavor";
+import { syncSettings } from "./syncui";
 import { applyTheme, PROVIDERS, saveSettings, settings, type ProviderId } from "./settings";
 import { vault } from "./vault";
 
@@ -168,27 +168,6 @@ export function showImageViewer(src: string, name: string): void {
   const m = modal(name, body, "viewer-modal");
 }
 
-/** RedNote：新しい回復キーを作る（前の回復キーは使えなくなる） */
-async function newRecoveryDialog(): Promise<void> {
-  const ok = await ask("新しい回復キーを作りますか？\n\n前の回復キーは使えなくなります。すでに鍵を保存した端末（このパソコンやスマホ）は、そのまま開けます。", { title: "RedNote", kind: "warning" });
-  if (!ok) return;
-  let key: string;
-  try {
-    key = await api.cryptNewRecovery();
-  } catch (e) {
-    toast(errorText(e), "error");
-    return;
-  }
-  const body = h(
-    "div",
-    { class: "passcode-form" },
-    h("div", { class: "modal-head" }, h("h2", {}, "新しい回復キー")),
-    h("p", { class: "muted small" }, "ほかの端末で初めて開くときに使います。紙に書くなどして保管してください。この画面を閉じると表示されません。"),
-    ...recoveryKeyView(key, () => m.close(), "控えたので閉じる"),
-  );
-  const m = modal("新しい回復キー", body);
-}
-
 export function openSettings(handlers: { changeVault: () => void; changed: () => void; mobile?: boolean }): void {
   const section = (title: string, ...rows: HTMLElement[]) => h("section", { class: "set-section" }, h("h3", {}, title), ...rows);
   const row = (label: string, control: HTMLElement, note?: string) =>
@@ -328,17 +307,8 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
     saveSettings();
   });
 
-  // 鍵（RedNote）
-  const lockSection = REDNOTE
-    ? section(
-        "鍵",
-        row(
-          "回復キー",
-          h("button", { class: "btn", type: "button", onclick: () => void newRecoveryDialog() }, "新しい回復キーを作る…"),
-          "ほかの端末で初めて開くときに入れるキーです。なくしたときは作り直せます（鍵を保存済みの端末はそのまま開けます）",
-        ),
-      )
-    : h("div", {});
+  // 同期（Cloudflare R2）
+  const syncSection = section("同期", syncSettings());
 
   const changeVault = h("button", { class: "btn", type: "button" }, "変更…");
   changeVault.addEventListener("click", () => {
@@ -354,7 +324,7 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
       "div",
       { class: "settings-body" },
       section("ノートフォルダ", row("場所", h("div", { class: "inline" }, h("code", { class: "path" }, vault.root || "未選択"), changeVault))),
-      lockSection,
+      syncSection,
       section("表示", row("テーマ", theme), row("本文の文字サイズ", font)),
       section(
         T.maskSection,

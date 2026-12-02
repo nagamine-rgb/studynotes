@@ -26,6 +26,7 @@ import { vault } from "./vault";
 import { APP_NAME, diaryDateOf, diaryPath, diaryTemplate, REDNOTE, T, ymd } from "./flavor";
 import { DiaryCalendar } from "./calendar";
 import { showKeyEntry, showSetup } from "./lock";
+import { syncCtl } from "./syncui";
 
 const WELCOME_NOTE = `# はじめに
 
@@ -58,7 +59,10 @@ RedNote へようこそ。秘密の日記と創作のためのノートです。
 ## 鍵
 - このフォルダのノートと画像は、**ファイル名も含めてすべて暗号化**して保存されます。同期フォルダの中を見ても、名前も中身も分かりません
 - 鍵はこの端末に保存されているので、パスコードはいりません
-- ほかの端末（スマホなど）で開くときは、最初の1回だけ**回復キー**を入れます。なくしたら ⚙ 設定の［新しい回復キーを作る］で作り直せます
+
+## 同期
+- ⚙ 設定 → 同期 で Cloudflare R2 につなぐと、PC とスマホでノートを同期できます（送る中身も暗号化したまま）
+- スマホなどほかの端末では、空のフォルダを選んで［接続コードでつなぐ］に、1台目で表示した**接続コード**を貼ります
 
 ## 日記
 - 上の［今日の日記］で、今日の日記を開きます（なければ作ります）
@@ -168,6 +172,7 @@ class App {
       { class: "statusbar" },
       this.statusMsg,
       this.statusCount,
+      syncCtl.el,
       h("span", { class: "spacer" }),
       h("span", { class: "hints" }, `Ctrl+クリック：反対側に開く ・ ${T.maskHint} ・ Ctrl+H：キーワード ・ Ctrl+Shift+A：AI`),
     );
@@ -531,6 +536,7 @@ class App {
     this.unlisten = await listen<string[]>("vault-changed", (e) => void this.onExternalChange(e.payload));
     this.knownConflicts = new Set();
     this.checkConflicts();
+    void syncCtl.start(() => this.flushAll());
   }
 
 

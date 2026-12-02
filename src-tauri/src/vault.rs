@@ -1,5 +1,6 @@
 //! ノートフォルダの読み書き。
 use crate::crypt;
+use crate::sync;
 use crate::paths::{relative, resolve};
 use crate::store::Store;
 use crate::watcher::VaultWatcher;
@@ -243,7 +244,15 @@ pub fn crypt_open(app: AppHandle, state: State<AppState>, path: String) -> Resul
 #[tauri::command(async)]
 pub fn crypt_unlock(app: AppHandle, state: State<AppState>, path: String, secret: String) -> Result<String, String> {
     let root = canonical_dir(&path)?;
-    let v = crypt::unlock(&root, &secret)?;
+    // 接続コード（RN1.…）なら、その中の鍵で開いて同期の設定も保存する
+    let v = if secret.trim().starts_with("RN1.") {
+        let (cfg, key) = sync::parse_code("RN", &secret)?;
+        let v = crypt::open_with_key(&root, &key.ok_or("接続コードに鍵が入っていません")?).map_err(|_| "接続コードの鍵がこのノートに合いません".to_string())?;
+        save_sync_config(&app, &root, &cfg)?;
+        v
+    } else {
+        crypt::unlock(&root, &secret)?
+    };
     remember_key(&app, &root, &v)?;
     open_store(&app, &state, Store::Crypt(Arc::new(Mutex::new(v))))
 }
@@ -415,4 +424,197 @@ mod tests {
         assert_eq!(fs::read_to_string(&p).unwrap(), "two");
         assert_eq!(fs::read_dir(dir.path().join("a")).unwrap().count(), 1);
     }
+}
+
+// ---------- Cloudflare R2 との同期 ----------
+
+fn app_tag(app: &AppHandle) -> &'static str {
+    if app.config().identifier.ends_with("rednote") {
+        "RN"
+    } else {
+        "SN"
+    }
+}
+
+fn local_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_local_data_dir().map_err(|e| e.to_string())
+}
+
+fn device_label() -> String {
+    if cfg!(target_os = "android") {
+        "スマホ".into()
+    } else {
+        std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC".into())
+    }
+}
+
+fn load_sync_config(app: &AppHandle, root: &Path) -> Option<sync::SyncConfig> {
+    let p = sync::config_file(&local_dir(app).ok()?, root);
+    serde_json::from_str(&fs::read_to_string(p).ok()?).ok()
+}
+
+fn save_sync_config(app: &AppHandle, root: &Path, cfg: &sync::SyncConfig) -> Result<(), String> {
+    let p = sync::config_file(&local_dir(app)?, root);
+    let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    write_atomic(&p, json.as_bytes())
+}
+
+#[derive(Serialize)]
+pub struct SyncInfo {
+    configured: bool,
+    bucket: String,
+    prefix: String,
+    last: Option<String>,
+}
+
+fn sync_info_of(app: &AppHandle, root: &Path) -> SyncInfo {
+    match load_sync_config(app, root) {
+        Some(c) => SyncInfo {
+            configured: true,
+            bucket: c.bucket,
+            prefix: c.prefix,
+            last: local_dir(app).ok().and_then(|d| sync::load_state(&sync::state_file(&d, root)).last),
+        },
+        None => SyncInfo { configured: false, bucket: String::new(), prefix: String::new(), last: None },
+    }
+}
+
+#[tauri::command]
+pub fn sync_info(app: AppHandle, state: State<AppState>) -> Result<SyncInfo, String> {
+    Ok(sync_info_of(&app, &store_of(&state)?.root()))
+}
+
+/// 接続を確かめる（一覧と、書き込み・削除ができるか）
+async fn check_connection(cfg: &sync::SyncConfig) -> Result<(), String> {
+    let client = crate::s3::Client::new(cfg.bucket())?;
+    client.list(&format!("{}/", cfg.prefix)).await?;
+    let key = format!("_connection-test/{}", chrono::Utc::now().timestamp_millis());
+    match client.put(&key, b"ok".to_vec(), None).await {
+        Ok(_) => {}
+        Err(crate::s3::PutError::Conflict) => {}
+        Err(crate::s3::PutError::Other(e)) => return Err(format!("書き込めません（APIトークンに「オブジェクトの読み取りと書き込み」の権限があるか確かめてください）: {e}")),
+    }
+    client.delete(&key).await
+}
+
+fn rednote_key(store: &Store) -> Option<String> {
+    match store {
+        Store::Crypt(v) => v.lock().ok().map(|g| g.master_b64()),
+        Store::Plain(_) => None,
+    }
+}
+
+/// 新しく設定する（1台目）。戻り値は接続コード
+#[tauri::command]
+pub async fn sync_setup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account: String,
+    bucket: String,
+    access_key: String,
+    secret_key: String,
+    prefix: String,
+) -> Result<String, String> {
+    let store = store_of(&state)?;
+    let prefix = prefix.trim().trim_matches('/').to_string();
+    let cfg = sync::SyncConfig {
+        endpoint: sync::endpoint_from(&account)?,
+        bucket: bucket.trim().to_string(),
+        access_key: access_key.trim().to_string(),
+        secret_key: secret_key.trim().to_string(),
+        prefix: if prefix.is_empty() { if app_tag(&app) == "RN" { "rednote".into() } else { "studynotes".into() } } else { prefix },
+    };
+    if cfg.bucket.is_empty() || cfg.access_key.is_empty() || cfg.secret_key.is_empty() {
+        return Err("バケット名・アクセスキーID・シークレットアクセスキーを入れてください".into());
+    }
+    check_connection(&cfg).await?;
+    save_sync_config(&app, &store.root(), &cfg)?;
+    Ok(sync::make_code(app_tag(&app), &cfg, rednote_key(&store)))
+}
+
+/// 接続コードでつなぐ（2台目以降。開いているノートフォルダに）
+#[tauri::command]
+pub async fn sync_join(app: AppHandle, state: State<'_, AppState>, code: String) -> Result<SyncInfo, String> {
+    let store = store_of(&state)?;
+    let (cfg, key) = sync::parse_code(app_tag(&app), &code)?;
+    if let (Some(k), Some(mine)) = (&key, rednote_key(&store)) {
+        if *k != mine {
+            return Err("別のノート（別の鍵）の接続コードです。新しい端末では、空のフォルダを選んで接続コードで始めてください".into());
+        }
+    }
+    check_connection(&cfg).await?;
+    save_sync_config(&app, &store.root(), &cfg)?;
+    Ok(sync_info_of(&app, &store.root()))
+}
+
+#[tauri::command]
+pub fn sync_code(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+    let store = store_of(&state)?;
+    let cfg = load_sync_config(&app, &store.root()).ok_or("同期が設定されていません")?;
+    Ok(sync::make_code(app_tag(&app), &cfg, rednote_key(&store)))
+}
+
+#[tauri::command]
+pub fn sync_disconnect(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    let root = store_of(&state)?.root();
+    let dir = local_dir(&app)?;
+    let _ = fs::remove_file(sync::config_file(&dir, &root));
+    let _ = fs::remove_file(sync::state_file(&dir, &root));
+    Ok(())
+}
+
+static SYNCING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct SyncGuard;
+impl Drop for SyncGuard {
+    fn drop(&mut self) {
+        SYNCING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+async fn run_sync(app: &AppHandle, root: &Path, crypt: bool, cfg: &sync::SyncConfig) -> Result<sync::Summary, String> {
+    if SYNCING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("BUSY".into());
+    }
+    let _g = SyncGuard;
+    let state_path = sync::state_file(&local_dir(app)?, root);
+    let meta = if crypt { crypt::META_DIR } else { ".studynote" };
+    let r = root.to_path_buf();
+    let trash = move |abs: &Path| crate::store::remove_to_trash(&r, meta, abs);
+    sync::run(root, crypt, cfg, &state_path, &device_label(), &trash).await
+}
+
+/// 今すぐ同期。設定がなければ何もしない（configured=false）
+#[tauri::command]
+pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Option<sync::Summary>, String> {
+    let store = store_of(&state)?;
+    let root = store.root();
+    let Some(cfg) = load_sync_config(&app, &root) else { return Ok(None) };
+    run_sync(&app, &root, store.is_crypt(), &cfg).await.map(Some)
+}
+
+/// RedNote：新しい端末で、空のフォルダに接続コードでノートを取ってきて開く
+#[tauri::command]
+pub async fn crypt_join(app: AppHandle, state: State<'_, AppState>, path: String, code: String) -> Result<String, String> {
+    let root = canonical_dir(&path)?;
+    let (cfg, key) = sync::parse_code(app_tag(&app), &code)?;
+    let key = key.ok_or("接続コードに鍵が入っていません")?;
+    match crypt::probe(&root) {
+        "other" => return Err("空のフォルダを選んでください（ほかのファイルが入っています）".into()),
+        "vault" => {
+            if crypt::open_with_key(&root, &key).is_err() {
+                return Err("このフォルダは、別の鍵の RedNote のフォルダです".into());
+            }
+        }
+        _ => {}
+    }
+    check_connection(&cfg).await?;
+    save_sync_config(&app, &root, &cfg)?;
+    run_sync(&app, &root, true, &cfg).await?;
+    if crypt::probe(&root) != "vault" {
+        return Err("Cloudflare にこのノートが見つかりません（1台目で同期を設定し、一度同期してから試してください）".into());
+    }
+    let v = crypt::open_with_key(&root, &key).map_err(|_| "接続コードの鍵がこのノートに合いません".to_string())?;
+    remember_key(&app, &root, &v)?;
+    open_store(&app, &state, Store::Crypt(Arc::new(Mutex::new(v))))
 }

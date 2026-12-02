@@ -8,6 +8,23 @@ export interface Entry {
   is_dir: boolean;
 }
 
+export interface SyncInfo {
+  configured: boolean;
+  bucket: string;
+  prefix: string;
+  last: string | null;
+}
+
+export interface SyncSummary {
+  uploaded: number;
+  downloaded: number;
+  deleted_local: number;
+  deleted_remote: number;
+  conflicts: string[];
+  retry: number;
+  at: string;
+}
+
 export const api = {
   vaultOpen: (path: string) => invoke<string>("vault_open", { path }),
   vaultList: () => invoke<Entry[]>("vault_list"),
@@ -23,6 +40,14 @@ export const api = {
   cryptOpen: (path: string) => invoke<string>("crypt_open", { path }),
   cryptUnlock: (path: string, secret: string) => invoke<string>("crypt_unlock", { path, secret }),
   cryptNewRecovery: () => invoke<string>("crypt_new_recovery"),
+  cryptJoin: (path: string, code: string) => invoke<string>("crypt_join", { path, code }),
+  syncInfo: () => invoke<SyncInfo>("sync_info"),
+  syncSetup: (account: string, bucket: string, accessKey: string, secretKey: string, prefix: string) =>
+    invoke<string>("sync_setup", { account, bucket, accessKey, secretKey, prefix }),
+  syncJoin: (code: string) => invoke<SyncInfo>("sync_join", { code }),
+  syncCode: () => invoke<string>("sync_code"),
+  syncDisconnect: () => invoke<void>("sync_disconnect"),
+  syncNow: () => invoke<SyncSummary | null>("sync_now"),
   absPath: (path: string) => invoke<string>("abs_path", { path }),
   listDirs: (path: string) => invoke<{ path: string; parent: string | null; dirs: string[]; notes: number }>("list_dirs", { path }),
   platform: () => invoke<string>("platform"),

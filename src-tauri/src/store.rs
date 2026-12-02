@@ -165,13 +165,13 @@ impl Store {
 }
 
 #[cfg(not(target_os = "android"))]
-fn remove_to_trash(_root: &Path, _meta: &str, abs: &Path) -> Result<(), String> {
+pub(crate) fn remove_to_trash(_root: &Path, _meta: &str, abs: &Path) -> Result<(), String> {
     trash::delete(abs).map_err(|e| format!("ごみ箱に移せません: {e}"))
 }
 
 /// Android にはごみ箱がないので、ノートフォルダ内の .studynote/trash（RedNote は .rednote/trash）に移す
 #[cfg(target_os = "android")]
-fn remove_to_trash(root: &Path, meta: &str, abs: &Path) -> Result<(), String> {
+pub(crate) fn remove_to_trash(root: &Path, meta: &str, abs: &Path) -> Result<(), String> {
     let dir = root.join(meta).join("trash");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = abs.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

@@ -708,3 +708,16 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 /* 最初の画面・ロック画面：キーボードで画面が縮んでもスクロールして下のボタンまで届くように */
 .welcome, .lock { height: 100vh; height: 100dvh; min-height: 0; overflow-y: auto; align-items: safe center; overscroll-behavior: contain; }
 .welcome-card, .lock-card { margin: auto 0; flex-shrink: 0; }
+
+/* 同期 */
+.sync-status { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 0 8px; cursor: pointer; border-radius: 4px; }
+.sync-status:hover { background: var(--accent-soft); color: var(--text); }
+.sync-status[data-state="busy"] { color: var(--accent); }
+.sync-status[data-state="error"] { color: var(--typo); font-weight: 600; }
+.sync-settings { display: flex; flex-direction: column; gap: 8px; }
+.sync-form { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 16px; min-width: min(460px, 86vw); overflow-y: auto; }
+.sync-form .modal-head { margin: 0 -16px; }
+.sync-field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 12.5px; }
+.sync-field .muted { font-weight: 400; }
+.sync-steps { margin: 0; padding-left: 20px; line-height: 1.7; }
+.sync-code { width: 100%; box-sizing: border-box; height: auto; min-height: 90px; padding: 8px; resize: vertical; word-break: break-all; font-size: 12px; }

@@ -2,7 +2,9 @@ mod ai;
 mod attachments;
 mod crypt;
 mod paths;
+mod s3;
 mod secrets;
+mod sync;
 mod store;
 mod vault;
 mod watcher;
@@ -92,6 +94,13 @@ pub fn run() {
             vault::crypt_open,
             vault::crypt_unlock,
             vault::crypt_new_recovery,
+            vault::crypt_join,
+            vault::sync_info,
+            vault::sync_setup,
+            vault::sync_join,
+            vault::sync_code,
+            vault::sync_disconnect,
+            vault::sync_now,
             vault::abs_path,
             vault::open_in_default_app,
             vault::list_dirs,

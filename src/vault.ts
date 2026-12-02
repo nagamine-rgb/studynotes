@@ -137,6 +137,7 @@ class Vault {
   }
 
   async write(path: string, content: string): Promise<void> {
+    queueMicrotask(() => window.dispatchEvent(new Event("notes-saved")));
     this.remember(path, content);
     await api.noteWrite(path, content);
     this.notes.set(path, content);
@@ -144,6 +145,7 @@ class Vault {
 
   /** 新しいノート。同名があれば「名前 2」…にする */
   async createNote(dir: string, name: string, body?: string): Promise<string> {
+    queueMicrotask(() => window.dispatchEvent(new Event("notes-saved")));
     const base = name.replace(/\.md$/i, "").replace(/[\\/:*?"<>|]/g, "_").trim() || "無題のノート";
     let n = 1;
     let path = joinPath(dir, `${base}.md`);
@@ -159,6 +161,7 @@ class Vault {
   }
 
   async createFolder(dir: string, name: string): Promise<string> {
+    queueMicrotask(() => window.dispatchEvent(new Event("notes-saved")));
     const path = joinPath(dir, name.replace(/[\\/:*?"<>|]/g, "_").trim() || "新しいフォルダ");
     await api.folderCreate(path);
     this.entries = await api.vaultList();
@@ -171,6 +174,7 @@ class Vault {
    * 戻り値は 旧パス → 新パス の対応（フォルダの場合は中のノートすべて）。
    */
   async rename(from: string, to: string): Promise<Map<string, string>> {
+    queueMicrotask(() => window.dispatchEvent(new Event("notes-saved")));
     const isDir = this.entries.some((e) => e.path === from && e.is_dir);
     await api.entryRename(from, to);
     const moved = new Map<string, string>();
@@ -200,6 +204,7 @@ class Vault {
   }
 
   async remove(path: string): Promise<void> {
+    queueMicrotask(() => window.dispatchEvent(new Event("notes-saved")));
     await api.entryDelete(path);
     for (const p of [...this.notes.keys()]) if (p === path || p.startsWith(`${path}/`)) this.notes.delete(p);
     this.entries = await api.vaultList();

@@ -1,6 +1,6 @@
 [package]
 name = "studynotes"
-version = "0.4.4"
+version = "0.5.0"
 description = "シンプルな学習用ノートアプリ"
 edition = "2021"
 
@@ -25,6 +25,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 chacha20poly1305 = "0.10"
 argon2 = "0.5"
 zeroize = "1"
+hmac = "0.12"
+md-5 = "0.10"
 
 # PC だけで使うもの（Android ではごみ箱・資格情報マネージャーを使わない）
 [target.'cfg(not(target_os = "android"))'.dependencies]
