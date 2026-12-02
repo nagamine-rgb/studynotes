@@ -56,24 +56,48 @@ pub struct Kdf {
 }
 
 impl Kdf {
+    #[cfg(test)]
     fn new(m: u32, t: u32) -> Self {
         Kdf { alg: "argon2id".into(), m, t, p: 1, salt: b64(&random::<16>()) }
     }
 }
 
-/// 本番のパスコード鍵の強さ（64MiB・3回）。テストでは軽くする
-pub const KDF_MEMORY: u32 = 64 * 1024;
-pub const KDF_TIME: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 struct Config {
     format: String,
     version: u32,
-    kdf: Kdf,
-    /// パスコードで包んだマスター鍵
-    pass: String,
+    /// フォルダの識別名（端末ごとに鍵を保存するときの名前）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     /// 回復キーで包んだマスター鍵
     recovery: String,
+    /// 鍵が正しいかを確かめるための値
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    check: Option<String>,
+    /// 以前の版（v0.1）：パスコードで包んだマスター鍵。このパスコードでも開ける
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kdf: Option<Kdf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pass: Option<String>,
+}
+
+const CHECK: &[u8] = b"rednote-key-check";
+
+fn make_check(master: &[u8; 32]) -> String {
+    b64(&seal_raw(master, CHECK, KEY_AAD))
+}
+
+fn verify(cfg: &Config, master: &[u8; 32]) -> bool {
+    let Some(c) = &cfg.check else { return false };
+    unb64(c).ok().and_then(|d| open_raw(master, &d, KEY_AAD)).as_deref() == Some(CHECK)
+}
+
+fn cfg_id(cfg: &Config) -> String {
+    cfg.id
+        .clone()
+        .or_else(|| cfg.kdf.as_ref().map(|k| k.salt.clone()))
+        .unwrap_or_else(|| cfg.recovery.chars().take(32).collect())
 }
 
 fn derive(pass: &str, kdf: &Kdf) -> Result<Key, String> {
@@ -194,13 +218,6 @@ pub fn probe(root: &Path) -> &'static str {
     }
 }
 
-fn validate_passcode(p: &str) -> Result<(), String> {
-    if p.chars().count() < 6 {
-        return Err("パスコードは6文字以上にしてください".into());
-    }
-    Ok(())
-}
-
 fn write_config(root: &Path, cfg: &Config) -> Result<(), String> {
     let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     crate::vault::write_atomic(&config_path(root), json.as_bytes())
@@ -215,26 +232,26 @@ fn read_config(root: &Path) -> Result<Config, String> {
     Ok(cfg)
 }
 
-/// 新しい暗号化フォルダを作る。戻り値は（開いたフォルダ, 回復キーの文字列）
-pub fn create(root: &Path, passcode: &str) -> Result<(CryptVault, String), String> {
-    create_with(root, passcode, KDF_MEMORY, KDF_TIME)
+/// フォルダの識別名（端末ごとの鍵の保存に使う）
+pub fn vault_id(root: &Path) -> Result<String, String> {
+    Ok(cfg_id(&read_config(root)?))
 }
 
-pub fn create_with(root: &Path, passcode: &str, m: u32, t: u32) -> Result<(CryptVault, String), String> {
-    validate_passcode(passcode)?;
+/// 新しい暗号化フォルダを作る。戻り値は（開いたフォルダ, 回復キーの文字列）
+pub fn create(root: &Path) -> Result<(CryptVault, String), String> {
     if probe(root) != "empty" {
         return Err("空のフォルダを選んでください".into());
     }
     let master: Key = Zeroizing::new(random::<32>());
     let recovery: Key = Zeroizing::new(random::<32>());
-    let kdf = Kdf::new(m, t);
-    let kek = derive(passcode, &kdf)?;
     let cfg = Config {
         format: "rednote-vault".into(),
-        version: 1,
-        kdf,
-        pass: wrap(&kek, &master),
+        version: 2,
+        id: Some(random::<16>().iter().map(|x| format!("{x:02x}")).collect()),
         recovery: wrap(&recovery, &master),
+        check: Some(make_check(&master)),
+        kdf: None,
+        pass: None,
     };
     fs::create_dir_all(root.join(DATA_DIR)).map_err(|e| format!("フォルダを作れません: {e}"))?;
     write_config(root, &cfg)?;
@@ -242,23 +259,39 @@ pub fn create_with(root: &Path, passcode: &str, m: u32, t: u32) -> Result<(Crypt
     Ok((CryptVault::new(root, master)?, text))
 }
 
-pub fn unlock(root: &Path, passcode: &str) -> Result<CryptVault, String> {
+/// この端末に保存してある鍵で開く
+pub fn open_with_key(root: &Path, key_b64: &str) -> Result<CryptVault, String> {
     let cfg = read_config(root)?;
-    let kek = derive(passcode, &cfg.kdf)?;
-    let master = unwrap_key(&kek, &cfg.pass).ok_or_else(|| "パスコードが違います".to_string())?;
+    let raw = unb64(key_b64)?;
+    if raw.len() != 32 {
+        return Err("鍵が壊れています".into());
+    }
+    let mut master: Key = Zeroizing::new([0u8; 32]);
+    master.copy_from_slice(&raw);
+    if !verify(&cfg, &master) {
+        return Err("鍵が合いません".into());
+    }
     CryptVault::new(root, master)
 }
 
-/// 回復キーで開き、新しいパスコードを設定する
-pub fn recover(root: &Path, recovery: &str, new_passcode: &str) -> Result<CryptVault, String> {
-    validate_passcode(new_passcode)?;
+/// 回復キー（以前の版で作ったフォルダはパスコードでも）で開く
+pub fn unlock(root: &Path, secret: &str) -> Result<CryptVault, String> {
     let mut cfg = read_config(root)?;
-    let rk = recovery_from_text(recovery).ok_or_else(|| "回復キーの形が正しくありません".to_string())?;
-    let master = unwrap_key(&rk, &cfg.recovery).ok_or_else(|| "回復キーが違います".to_string())?;
-    cfg.kdf = Kdf::new(cfg.kdf.m, cfg.kdf.t);
-    let kek = derive(new_passcode, &cfg.kdf)?;
-    cfg.pass = wrap(&kek, &master);
-    write_config(root, &cfg)?;
+    let mut master = recovery_from_text(secret).and_then(|rk| unwrap_key(&rk, &cfg.recovery));
+    if master.is_none() {
+        if let (Some(kdf), Some(pass)) = (&cfg.kdf, &cfg.pass) {
+            let kek = derive(secret, kdf)?;
+            master = unwrap_key(&kek, pass);
+        }
+    }
+    let master = master.ok_or_else(|| {
+        if cfg.pass.is_some() { "回復キー（またはパスコード）が違います" } else { "回復キーが違います" }.to_string()
+    })?;
+    if cfg.check.is_none() || cfg.id.is_none() {
+        cfg.id = Some(cfg_id(&cfg));
+        cfg.check = Some(make_check(&master));
+        write_config(root, &cfg)?;
+    }
     CryptVault::new(root, master)
 }
 
@@ -334,16 +367,18 @@ impl CryptVault {
         self.root.join(DATA_DIR)
     }
 
-    /// マスター鍵を回復キーで包み直す必要はない。パスコードの変更
-    pub fn change_passcode(&self, old: &str, new: &str) -> Result<(), String> {
-        validate_passcode(new)?;
+    /// この端末に保存する鍵
+    pub fn master_b64(&self) -> String {
+        b64(self.key.as_ref())
+    }
+
+    /// 新しい回復キーを作る（前の回復キーは使えなくなる）
+    pub fn new_recovery(&self) -> Result<String, String> {
         let mut cfg = read_config(&self.root)?;
-        let kek = derive(old, &cfg.kdf)?;
-        unwrap_key(&kek, &cfg.pass).ok_or_else(|| "今のパスコードが違います".to_string())?;
-        cfg.kdf = Kdf::new(cfg.kdf.m, cfg.kdf.t);
-        let kek = derive(new, &cfg.kdf)?;
-        cfg.pass = wrap(&kek, &self.key);
-        write_config(&self.root, &cfg)
+        let rk: Key = Zeroizing::new(random::<32>());
+        cfg.recovery = wrap(&rk, &self.key);
+        write_config(&self.root, &cfg)?;
+        Ok(recovery_to_text(&rk))
     }
 
     fn seal(&self, h: &Header, body: &[u8]) -> Vec<u8> {
@@ -614,28 +649,53 @@ impl CryptVault {
 mod tests {
     use super::*;
 
-    fn fast(root: &Path, pass: &str) -> (CryptVault, String) {
-        create_with(root, pass, 1024, 1).unwrap()
+    fn fast(root: &Path, _pass: &str) -> (CryptVault, String) {
+        create(root).unwrap()
     }
 
     #[test]
-    fn create_unlock_and_wrong_passcode() {
+    fn device_key_recovery_and_old_passcode() {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(probe(d.path()), "empty");
-        let (mut v, rk) = fast(d.path(), "secret123");
+        let (mut v, rk) = create(d.path()).unwrap();
         assert_eq!(probe(d.path()), "vault");
         v.write("日記/2026-11/2026-11-29.md", "# 秘密の話".as_bytes()).unwrap();
+        let key = v.master_b64();
         drop(v);
-        assert!(unlock(d.path(), "wrong-pass").is_err());
-        let v = unlock(d.path(), "secret123").unwrap();
+        // この端末の鍵で開く
+        let v = open_with_key(d.path(), &key).unwrap();
         assert_eq!(v.read("日記/2026-11/2026-11-29.md").unwrap(), "# 秘密の話".as_bytes());
-        // 回復キーで開いて、パスコードを変える
-        let v2 = recover(d.path(), &rk.to_lowercase(), "newpass99").unwrap();
-        assert_eq!(v2.list().len(), 3);
-        assert!(unlock(d.path(), "secret123").is_err());
-        assert!(unlock(d.path(), "newpass99").is_ok());
-        assert!(recover(d.path(), "AAAA-BBBB", "x123456").is_err());
-        assert!(create_with(tempfile::tempdir().unwrap().path(), "12345", 1024, 1).is_err());
+        assert!(open_with_key(d.path(), &b64(&[7u8; 32])).is_err());
+        // 新しい端末：回復キーで開く（小文字・空白区切りでも）
+        assert!(unlock(d.path(), "AAAA-BBBB").is_err());
+        let v2 = unlock(d.path(), &rk.replace('-', " ").to_lowercase()).unwrap();
+        assert_eq!(v2.master_b64(), key);
+        // 回復キーを作り直すと、前のものは使えない
+        let rk2 = v2.new_recovery().unwrap();
+        assert!(unlock(d.path(), &rk).is_err());
+        assert!(unlock(d.path(), &rk2).is_ok());
+        assert!(create(d.path()).is_err());
+    }
+
+    #[test]
+    fn old_vault_opens_with_passcode_once() {
+        // v0.1 の形（パスコードあり・確かめ用の値なし）
+        let d = tempfile::tempdir().unwrap();
+        let master = random::<32>();
+        let rk = random::<32>();
+        let kdf = Kdf::new(1024, 1);
+        let kek = derive("himitsu42", &kdf).unwrap();
+        let cfg = Config { format: "rednote-vault".into(), version: 1, id: None, recovery: wrap(&rk, &master), check: None, kdf: Some(kdf), pass: Some(wrap(&kek, &master)) };
+        fs::create_dir_all(d.path().join(DATA_DIR)).unwrap();
+        write_config(d.path(), &cfg).unwrap();
+        let id_before = vault_id(d.path()).unwrap();
+        // 確かめ用の値がないので、端末の鍵だけでは開かない
+        assert!(open_with_key(d.path(), &b64(&master)).is_err());
+        assert!(unlock(d.path(), "wrong-pass").is_err());
+        let v = unlock(d.path(), "himitsu42").unwrap();
+        assert_eq!(vault_id(d.path()).unwrap(), id_before);
+        assert!(open_with_key(d.path(), &v.master_b64()).is_ok());
+        assert!(unlock(d.path(), &recovery_to_text(&rk)).is_ok());
     }
 
     #[test]

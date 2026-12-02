@@ -1,5 +1,5 @@
 // StudyNotes と RedNote の違い（同じソースから2つのアプリを作る）
-// RedNote：秘密の日記・創作ノート。フォルダ全体を暗号化し、パスコードで開く。
+// RedNote：秘密の日記・創作ノート。フォルダ全体を暗号化する（鍵は端末ごとに保存。パスコードなし）。
 const query = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 
 /** RedNote として動くか（ビルド時の VITE_FLAVOR=rednote。ブラウザでの確認用に ?rednote でも） */

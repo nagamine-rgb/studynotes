@@ -25,7 +25,7 @@ import {
 import { vault } from "./vault";
 import { APP_NAME, diaryDateOf, diaryPath, diaryTemplate, REDNOTE, T, ymd } from "./flavor";
 import { DiaryCalendar } from "./calendar";
-import { showSetup, showUnlock } from "./lock";
+import { showKeyEntry, showSetup } from "./lock";
 
 const WELCOME_NOTE = `# はじめに
 
@@ -57,8 +57,8 @@ RedNote へようこそ。秘密の日記と創作のためのノートです。
 
 ## 鍵
 - このフォルダのノートと画像は、**ファイル名も含めてすべて暗号化**して保存されます。同期フォルダの中を見ても、名前も中身も分かりません
-- 上の［ロック］で、すぐに鍵をかけられます。しばらく操作しないと自動でロックします（⚙ 設定で変えられます）
-- パスコードを忘れたら、最初に控えた**回復キー**でだけ開けます
+- 鍵はこの端末に保存されているので、パスコードはいりません
+- ほかの端末（スマホなど）で開くときは、最初の1回だけ**回復キー**を入れます。なくしたら ⚙ 設定の［新しい回復キーを作る］で作り直せます
 
 ## 日記
 - 上の［今日の日記］で、今日の日記を開きます（なければ作ります）
@@ -153,7 +153,6 @@ class App {
       h("button", { class: "btn", type: "button", title: "ノート名で検索（Ctrl+P）", onclick: () => this.quickOpen() }, icon("search", 15), "検索", h("kbd", {}, "Ctrl+P")),
       this.splitBtn,
       this.aiBtn,
-      REDNOTE ? h("button", { class: "btn lock-btn", type: "button", title: "今すぐロックする", onclick: () => void this.lockNow() }, icon("lock", 15), "ロック") : null,
       iconButton("settings", "設定（Ctrl+,）", () => this.openSettings()),
     );
     if (REDNOTE) {
@@ -426,7 +425,6 @@ class App {
       changeVault: () => void this.chooseVault(),
       changed: () => this.refreshPreviews(),
       mobile: this.mobile,
-      lockNow: () => void this.lockNow(),
     });
   }
 
@@ -439,7 +437,7 @@ class App {
     if (p) await this.openVault(p);
   }
 
-  /** RedNote：フォルダの鍵を開ける（初めてならパスコードを決める）。false なら開けなかった */
+  /** RedNote：フォルダを開ける（初めてなら暗号化フォルダにする・この端末で初めてなら回復キー）。false なら開けなかった */
   private async ensureUnlocked(path: string): Promise<boolean> {
     let kind: string;
     try {
@@ -450,46 +448,24 @@ class App {
       return false;
     }
     const opts = { changeFolder: () => void this.chooseVault() };
-    if (kind === "vault") return showUnlock(path, opts);
+    if (kind === "vault") {
+      // この端末に鍵があればそのまま開く。なければ回復キーを入れてもらう
+      try {
+        await api.cryptOpen(path);
+        return true;
+      } catch (e) {
+        if (errorText(e) !== "NEED_KEY") {
+          toast(errorText(e), "error");
+          showWelcome(this);
+          return false;
+        }
+        return showKeyEntry(path, opts);
+      }
+    }
     if (kind === "empty") return showSetup(path, opts);
     toast("RedNote では、空のフォルダか RedNote で作ったフォルダを選んでください（ほかのファイルが入っています）", "error");
     showWelcome(this);
     return false;
-  }
-
-  /** RedNote：今すぐロック（保存してから鍵を閉じ、画面のメモリも消すため読み込み直す） */
-  async lockNow(): Promise<void> {
-    if (!REDNOTE || this.locking) return;
-    this.locking = true;
-    try {
-      await Promise.race([this.flushAll(), new Promise((r) => setTimeout(r, 3000))]);
-    } catch {
-      /* 保存エラーは通知済み */
-    }
-    await api.cryptLock().catch(() => {});
-    location.reload();
-  }
-
-  private locking = false;
-  private lastActive = Date.now();
-  private hiddenAt: number | null = null;
-
-  /** RedNote：操作がない時間が続いたら、またはスマホでアプリから離れたらロック */
-  private startAutoLock(): void {
-    const touch = () => (this.lastActive = Date.now());
-    for (const ev of ["keydown", "mousedown", "wheel", "touchstart", "pointermove"]) window.addEventListener(ev, touch, { passive: true, capture: true });
-    window.setInterval(() => {
-      const min = settings.lockMinutes;
-      if (min > 0 && Date.now() - this.lastActive > min * 60_000) void this.lockNow();
-    }, 10_000);
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) this.hiddenAt = Date.now();
-      else {
-        const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
-        this.hiddenAt = null;
-        if (this.mobile && away >= 30_000) void this.lockNow();
-      }
-    });
   }
 
   /** RedNote：その日の日記を開く（なければ作る） */
@@ -555,13 +531,8 @@ class App {
     this.unlisten = await listen<string[]>("vault-changed", (e) => void this.onExternalChange(e.payload));
     this.knownConflicts = new Set();
     this.checkConflicts();
-    if (REDNOTE && !this.autoLockStarted) {
-      this.autoLockStarted = true;
-      this.startAutoLock();
-    }
   }
 
-  private autoLockStarted = false;
 
   private async onExternalChange(paths: string[]): Promise<void> {
     const updated = new Set(await vault.refresh(paths));

@@ -637,8 +637,6 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .flavor-rednote .toolbar .btn { background: transparent; color: var(--head-text); border-color: var(--head-border); border-radius: 4px; }
 .flavor-rednote .toolbar .btn:hover { background: rgba(255, 255, 255, 0.08); }
 .flavor-rednote .toolbar .btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: #78716c; }
-.flavor-rednote .toolbar .btn.lock-btn { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
-[data-theme="dark"] .flavor-rednote .toolbar .btn.lock-btn { color: #1c1917; }
 .flavor-rednote .toolbar .icon-btn { color: var(--head-muted); }
 .flavor-rednote .toolbar .icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--head-text); }
 .flavor-rednote .toolbar kbd { color: var(--head-muted); border-color: var(--head-border); }
@@ -703,9 +701,8 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .passcode-form { display: flex; flex-direction: column; gap: 10px; padding: 4px; min-width: min(380px, 86vw); }
 .passcode-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 12.5px; }
 .lock .btn.big { justify-content: center; text-align: center; }
-/* RedNote のスマホ：上のバーに収まるよう、ロックと検索はアイコンだけ・アプリ名は赤い印だけ */
+/* RedNote のスマホ：上のバーに収まるよう、検索はアイコンだけ・アプリ名は赤い印だけ */
 .mobile.flavor-rednote .brand strong, .flavor-rednote .mobile .brand strong { display: none; }
-.flavor-rednote .mobile .toolbar .lock-btn,
 .flavor-rednote .mobile .toolbar .btn[title^="ノート名で検索"] { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; }
 .flavor-rednote .mobile .toolbar .btn svg { flex: none; }
 /* 最初の画面・ロック画面：キーボードで画面が縮んでもスクロールして下のボタンまで届くように */

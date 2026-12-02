@@ -199,44 +199,64 @@ pub fn crypt_probe(path: String) -> Result<String, String> {
     Ok(crypt::probe(&canonical_dir(&path)?).to_string())
 }
 
-/// 新しく作る。戻り値は回復キー（この時だけ表示する）
+// この端末に保存する鍵（暗号化フォルダごと）。アプリ専用の保存場所に置き、同期フォルダには置かない
+fn device_keys_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("vault-keys.json"))
+}
+
+fn device_keys(app: &AppHandle) -> std::collections::BTreeMap<String, String> {
+    device_keys_path(app)
+        .ok()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn remember_key(app: &AppHandle, root: &Path, v: &crypt::CryptVault) -> Result<(), String> {
+    let mut keys = device_keys(app);
+    keys.insert(crypt::vault_id(root)?, v.master_b64());
+    let json = serde_json::to_string_pretty(&keys).map_err(|e| e.to_string())?;
+    write_atomic(&device_keys_path(app)?, json.as_bytes())
+}
+
+/// 新しく作る。戻り値は回復キー（この時だけ表示する。ほかの端末で開くときに使う）
 #[tauri::command(async)]
-pub fn crypt_create(app: AppHandle, state: State<AppState>, path: String, passcode: String) -> Result<String, String> {
+pub fn crypt_create(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
     let root = canonical_dir(&path)?;
-    let (v, recovery) = crypt::create(&root, &passcode)?;
+    let (v, recovery) = crypt::create(&root)?;
+    remember_key(&app, &root, &v)?;
     open_store(&app, &state, Store::Crypt(Arc::new(Mutex::new(v))))?;
     Ok(recovery)
 }
 
+/// この端末に鍵があれば開く。なければ "NEED_KEY"（回復キーを入れてもらう）
 #[tauri::command(async)]
-pub fn crypt_unlock(app: AppHandle, state: State<AppState>, path: String, passcode: String) -> Result<String, String> {
+pub fn crypt_open(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
     let root = canonical_dir(&path)?;
-    let v = crypt::unlock(&root, &passcode)?;
+    let id = crypt::vault_id(&root)?;
+    let key = device_keys(&app).get(&id).cloned().ok_or_else(|| "NEED_KEY".to_string())?;
+    let v = crypt::open_with_key(&root, &key).map_err(|_| "NEED_KEY".to_string())?;
     open_store(&app, &state, Store::Crypt(Arc::new(Mutex::new(v))))
 }
 
+/// 回復キー（v0.1 で作ったフォルダはパスコードでも）で開き、この端末に鍵を保存する
 #[tauri::command(async)]
-pub fn crypt_recover(app: AppHandle, state: State<AppState>, path: String, recovery: String, passcode: String) -> Result<String, String> {
+pub fn crypt_unlock(app: AppHandle, state: State<AppState>, path: String, secret: String) -> Result<String, String> {
     let root = canonical_dir(&path)?;
-    let v = crypt::recover(&root, &recovery, &passcode)?;
+    let v = crypt::unlock(&root, &secret)?;
+    remember_key(&app, &root, &v)?;
     open_store(&app, &state, Store::Crypt(Arc::new(Mutex::new(v))))
 }
 
-#[tauri::command(async)]
-pub fn crypt_change_passcode(state: State<AppState>, old: String, new: String) -> Result<(), String> {
+/// 新しい回復キーを作る（前の回復キーは使えなくなる）
+#[tauri::command]
+pub fn crypt_new_recovery(state: State<AppState>) -> Result<String, String> {
     match store_of(&state)? {
-        Store::Crypt(v) => v.lock().map_err(|_| "内部エラー")?.change_passcode(&old, &new),
+        Store::Crypt(v) => v.lock().map_err(|_| "内部エラー")?.new_recovery(),
         Store::Plain(_) => Err("暗号化フォルダではありません".into()),
     }
 }
 
-/// 鍵を閉じる（メモリから鍵と一覧を消す）
-#[tauri::command]
-pub fn crypt_lock(state: State<AppState>) -> Result<(), String> {
-    *state.watcher.lock().map_err(|_| "内部エラー")? = None;
-    *state.store.lock().map_err(|_| "内部エラー")? = None;
-    Ok(())
-}
 
 #[derive(Serialize)]
 pub struct DirListing {
@@ -317,13 +337,28 @@ pub fn abs_path(state: State<AppState>, path: String) -> Result<String, String> 
 }
 
 #[tauri::command]
-pub fn workspace_load(state: State<AppState>) -> Result<Option<String>, String> {
-    Ok(store_of(&state)?.workspace_load())
+pub fn workspace_load(app: AppHandle, state: State<AppState>) -> Result<Option<String>, String> {
+    let store = store_of(&state)?;
+    if let Ok(s) = fs::read_to_string(workspace_path(&app, &store)?) {
+        return Ok(Some(s));
+    }
+    // 以前の版は同期フォルダの中に置いていた（最初の1回だけ読む）
+    Ok(store.workspace_load())
 }
 
 #[tauri::command]
-pub fn workspace_save(state: State<AppState>, json: String) -> Result<(), String> {
-    store_of(&state)?.workspace_save(&json)
+pub fn workspace_save(app: AppHandle, state: State<AppState>, json: String) -> Result<(), String> {
+    let store = store_of(&state)?;
+    write_atomic(&workspace_path(&app, &store)?, json.as_bytes())
+}
+
+/// 作業状態（開いているノートなど）は端末ごとに、アプリ専用の保存場所に置く。
+/// 同期フォルダに置くと PC とスマホの両方が書き換えて、同期の競合のもとになるため
+fn workspace_path(app: &AppHandle, store: &Store) -> Result<PathBuf, String> {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(store.root().to_string_lossy().to_lowercase().as_bytes());
+    let name: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
+    Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("workspaces").join(format!("{name}.json")))
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {

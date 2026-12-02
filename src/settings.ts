@@ -17,8 +17,6 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   fontSize: number;
   mask: MaskTargets;
-  /** RedNote：操作しない時間がこの分数を超えたらロック（0 はしない） */
-  lockMinutes: number;
   ai: {
     provider: ProviderId;
     models: Partial<Record<ProviderId, string>>;
@@ -34,7 +32,6 @@ export const defaultSettings = (): Settings => ({
   theme: "system",
   fontSize: 15,
   mask: { highlight: true, cloze: true, bold: false },
-  lockMinutes: 5,
   ai: { provider: "openai", models: {}, baseUrls: {}, modelLists: {}, consent: false, collapseExplorer: true },
 });
 

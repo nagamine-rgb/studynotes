@@ -1,12 +1,12 @@
 // Ctrl+P のノート検索、設定画面
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, errorText } from "./api";
 import { h, icon, toast } from "./dom";
 import { dirName, noteName } from "./lib/links";
 import { fuzzyScore } from "./lib/text";
 import { REDNOTE, T } from "./flavor";
-import { strengthNote } from "./lock";
+import { recoveryKeyView } from "./lock";
 import { applyTheme, PROVIDERS, saveSettings, settings, type ProviderId } from "./settings";
 import { vault } from "./vault";
 
@@ -168,49 +168,28 @@ export function showImageViewer(src: string, name: string): void {
   const m = modal(name, body, "viewer-modal");
 }
 
-/** RedNote：パスコードの変更 */
-function changePasscodeDialog(): void {
-  const mk = (ac: string) => h("input", { class: "input", type: "password", autocomplete: ac });
-  const old = mk("current-password");
-  const p1 = mk("new-password");
-  const p2 = mk("new-password");
-  const note = h("div", { class: "muted small" }, "6文字以上");
-  const err = h("div", { class: "lock-error", role: "alert" });
-  const ok = h("button", { class: "btn primary", type: "submit" }, "変更する");
-  p1.addEventListener("input", () => (note.textContent = strengthNote(p1.value)));
-  const form = h(
-    "form",
+/** RedNote：新しい回復キーを作る（前の回復キーは使えなくなる） */
+async function newRecoveryDialog(): Promise<void> {
+  const ok = await ask("新しい回復キーを作りますか？\n\n前の回復キーは使えなくなります。すでに鍵を保存した端末（このパソコンやスマホ）は、そのまま開けます。", { title: "RedNote", kind: "warning" });
+  if (!ok) return;
+  let key: string;
+  try {
+    key = await api.cryptNewRecovery();
+  } catch (e) {
+    toast(errorText(e), "error");
+    return;
+  }
+  const body = h(
+    "div",
     { class: "passcode-form" },
-    h("div", { class: "modal-head" }, h("h2", {}, "パスコードの変更"), h("button", { class: "btn", type: "button", onclick: () => m.close() }, "閉じる")),
-    h("label", {}, "今のパスコード", old),
-    h("label", {}, "新しいパスコード", p1),
-    note,
-    h("label", {}, "もう一度", p2),
-    err,
-    h("div", { class: "inline" }, ok),
-    h("p", { class: "muted small" }, "回復キーは変わりません。"),
+    h("div", { class: "modal-head" }, h("h2", {}, "新しい回復キー")),
+    h("p", { class: "muted small" }, "ほかの端末で初めて開くときに使います。紙に書くなどして保管してください。この画面を閉じると表示されません。"),
+    ...recoveryKeyView(key, () => m.close(), "控えたので閉じる"),
   );
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    err.textContent = "";
-    if (p1.value !== p2.value) return void (err.textContent = "2つのパスコードが一致しません");
-    ok.disabled = true;
-    ok.textContent = "変更中…";
-    try {
-      await api.cryptChangePasscode(old.value, p1.value);
-      toast("パスコードを変更しました");
-      m.close();
-    } catch (e2) {
-      err.textContent = errorText(e2);
-      ok.disabled = false;
-      ok.textContent = "変更する";
-    }
-  });
-  const m = modal("パスコードの変更", form);
-  old.focus();
+  const m = modal("新しい回復キー", body);
 }
 
-export function openSettings(handlers: { changeVault: () => void; changed: () => void; mobile?: boolean; lockNow?: () => void }): void {
+export function openSettings(handlers: { changeVault: () => void; changed: () => void; mobile?: boolean }): void {
   const section = (title: string, ...rows: HTMLElement[]) => h("section", { class: "set-section" }, h("h3", {}, title), ...rows);
   const row = (label: string, control: HTMLElement, note?: string) =>
     h("div", { class: "set-row" }, h("label", { class: "set-label" }, label), h("div", { class: "set-control" }, control, note ? h("div", { class: "muted small" }, note) : null));
@@ -350,27 +329,13 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
   });
 
   // 鍵（RedNote）
-  const lockSel = h(
-    "select",
-    { class: "input" },
-    ...[1, 3, 5, 10, 30, 0].map((n) => h("option", { value: n, selected: settings.lockMinutes === n }, n ? `${n}分 操作しないとき` : "自動ではロックしない")),
-  );
-  lockSel.addEventListener("change", () => {
-    settings.lockMinutes = Number(lockSel.value);
-    saveSettings();
-  });
   const lockSection = REDNOTE
     ? section(
         "鍵",
-        row("自動ロック", lockSel, "スマホ版は、アプリから30秒以上離れたときもロックします"),
         row(
-          "",
-          h(
-            "div",
-            { class: "inline" },
-            h("button", { class: "btn", type: "button", onclick: () => changePasscodeDialog() }, "パスコードを変更…"),
-            h("button", { class: "btn", type: "button", onclick: () => { m.close(); handlers.lockNow?.(); } }, "今すぐロック"),
-          ),
+          "回復キー",
+          h("button", { class: "btn", type: "button", onclick: () => void newRecoveryDialog() }, "新しい回復キーを作る…"),
+          "ほかの端末で初めて開くときに入れるキーです。なくしたときは作り直せます（鍵を保存済みの端末はそのまま開けます）",
         ),
       )
     : h("div", {});
