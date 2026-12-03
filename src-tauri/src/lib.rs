@@ -1,6 +1,7 @@
 mod ai;
 mod attachments;
 mod crypt;
+mod imgshrink;
 mod paths;
 mod s3;
 mod secrets;
@@ -63,7 +64,11 @@ fn serve_image(app: &tauri::AppHandle, uri_path: &str) -> tauri::http::Response<
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // スマホ：接続コードの QR コードを読み取る
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    builder
         .register_asynchronous_uri_scheme_protocol("snimg", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let path = request.uri().path().to_string();

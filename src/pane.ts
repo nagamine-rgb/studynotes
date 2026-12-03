@@ -284,7 +284,7 @@ export class Pane {
       const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg").replace("svg+xml", "svg");
       const name = f.name && f.name !== "image.png" ? f.name : timestampName("画像", ext);
       try {
-        names.push(await api.attachmentSave(name, await fileToBase64(f)));
+        names.push(await api.attachmentSave(name, await fileToBase64(f), settings.imageShrink));
       } catch (e) {
         toast(errorText(e), "error");
       }

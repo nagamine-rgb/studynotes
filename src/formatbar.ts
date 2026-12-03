@@ -1,4 +1,5 @@
 // 本文下の書式ツールバー（フォーカスしているペインに効く）
+import { settings } from "./settings";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, errorText } from "./api";
 import { h, icon, toast } from "./dom";
@@ -71,7 +72,7 @@ export class FormatBar {
     const names: string[] = [];
     for (const p of paths) {
       try {
-        names.push(await api.attachmentImport(p));
+        names.push(await api.attachmentImport(p, settings.imageShrink));
       } catch (e) {
         toast(errorText(e), "error");
       }

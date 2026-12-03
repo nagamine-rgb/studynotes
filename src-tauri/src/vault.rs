@@ -517,9 +517,12 @@ pub async fn sync_setup(
 ) -> Result<String, String> {
     let store = store_of(&state)?;
     let prefix = prefix.trim().trim_matches('/').to_string();
+    // アカウントID の欄に「…cloudflarestorage.com/notes」を貼ったときは、後ろの notes をバケット名に使う
+    let (endpoint, url_bucket) = sync::endpoint_from(&account)?;
+    let bucket = if bucket.trim().is_empty() { url_bucket.unwrap_or_default() } else { bucket.trim().to_string() };
     let cfg = sync::SyncConfig {
-        endpoint: sync::endpoint_from(&account)?,
-        bucket: bucket.trim().to_string(),
+        endpoint,
+        bucket,
         access_key: access_key.trim().to_string(),
         secret_key: secret_key.trim().to_string(),
         prefix: if prefix.is_empty() { if app_tag(&app) == "RN" { "rednote".into() } else { "studynotes".into() } } else { prefix },

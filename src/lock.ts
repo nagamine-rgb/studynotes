@@ -2,6 +2,7 @@
 // パスコードはない。鍵は端末ごとにアプリの保存場所に置き、同期フォルダの中身は暗号化したまま
 import { api, errorText } from "./api";
 import { h } from "./dom";
+import { scanButton } from "./qr";
 
 interface Options {
   /** 別のフォルダを選ぶ */
@@ -62,8 +63,9 @@ function showJoin(path: string, opts: Options): Promise<boolean> {
       "form",
       { class: "lock-form" },
       h("h1", {}, "接続コードでつなぐ"),
-      h("p", { class: "muted" }, "1台目の 設定 → 同期 →［接続コードを表示］のコードを貼ってください。Cloudflare にあるノートをこのフォルダに取ってきます。"),
+      h("p", { class: "muted" }, "1台目の 設定 → 同期 →［接続コードを表示］のコードを貼るか、QR コードを読み取ってください。Cloudflare にあるノートをこのフォルダに取ってきます。"),
       h("div", { class: "lock-field" }, h("label", { for: "join-input" }, "接続コード"), input),
+      scanButton(input, () => form.requestSubmit()),
       err,
       ok,
       h("button", { class: "linklike", type: "button", onclick: () => void showSetup(path, opts).then(resolve) }, "戻る"),
@@ -106,6 +108,7 @@ export function showKeyEntry(path: string, opts: Options): Promise<boolean> {
       h("h1", {}, "この端末ではじめて開きます"),
       h("p", { class: "muted" }, "1台目の 設定 → 同期 →［接続コードを表示］のコードを貼ってください。1回入れると、この端末では次から自動で開きます。"),
       h("div", { class: "lock-field" }, h("label", { for: "recovery-input" }, "接続コード（以前の回復キー・パスコードでも開けます）"), input),
+      scanButton(input, () => form.requestSubmit()),
       err,
       ok,
       h("button", { class: "linklike", type: "button", onclick: () => { resolve(false); opts.changeFolder(); } }, "別のフォルダを開く"),

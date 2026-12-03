@@ -17,6 +17,8 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   fontSize: number;
   mask: MaskTargets;
+  /** 貼った大きな画像を縮めて保存する */
+  imageShrink: boolean;
   ai: {
     provider: ProviderId;
     models: Partial<Record<ProviderId, string>>;
@@ -32,6 +34,7 @@ export const defaultSettings = (): Settings => ({
   theme: "system",
   fontSize: 15,
   mask: { highlight: true, cloze: true, bold: false },
+  imageShrink: true,
   ai: { provider: "openai", models: {}, baseUrls: {}, modelLists: {}, consent: false, collapseExplorer: true },
 });
 

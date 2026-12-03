@@ -48,18 +48,19 @@ pub fn choose_name(
     }
 }
 
-#[tauri::command]
-pub fn attachment_save(state: State<AppState>, name: String, data_base64: String) -> Result<String, String> {
+/// shrink：大きな画像を縮めて保存する（設定。既定はする）
+#[tauri::command(async)]
+pub fn attachment_save(state: State<AppState>, name: String, data_base64: String, shrink: Option<bool>) -> Result<String, String> {
     let store = store_of(&state)?;
     let data = base64::engine::general_purpose::STANDARD
         .decode(data_base64.as_bytes())
         .map_err(|_| "画像データを読み取れません".to_string())?;
-    save(&store, &name, &data)
+    save(&store, &name, &data, shrink.unwrap_or(true))
 }
 
 /// パソコン上の画像ファイルを attachments にコピーする（ファイル選択ダイアログから）
-#[tauri::command]
-pub fn attachment_import(state: State<AppState>, path: String) -> Result<String, String> {
+#[tauri::command(async)]
+pub fn attachment_import(state: State<AppState>, path: String, shrink: Option<bool>) -> Result<String, String> {
     let store = store_of(&state)?;
     let src = std::path::PathBuf::from(&path);
     let name = src
@@ -75,10 +76,10 @@ pub fn attachment_import(state: State<AppState>, path: String) -> Result<String,
         return Err("画像が大きすぎます（50MBまで）".into());
     }
     let data = fs::read(&src).map_err(|e| format!("ファイルを読めません: {e}"))?;
-    save(&store, &name, &data)
+    save(&store, &name, &data, shrink.unwrap_or(true))
 }
 
-fn save(store: &Store, name: &str, data: &[u8]) -> Result<String, String> {
+fn save(store: &Store, name: &str, data: &[u8], shrink: bool) -> Result<String, String> {
     let mut desired = sanitize_file_name(name);
     let ext = split_name(&desired).1.trim_start_matches('.').to_lowercase();
     if !IMAGE_EXTS.contains(&ext.as_str()) {
@@ -88,6 +89,15 @@ fn save(store: &Store, name: &str, data: &[u8]) -> Result<String, String> {
             return Err(format!("この形式の画像には対応していません: .{ext}"));
         }
     }
+    // 大きな画像は縮める（拡張子が jpg に変わることがある）
+    let shrunk = if shrink { crate::imgshrink::shrink(data, split_name(&desired).1.trim_start_matches('.')) } else { None };
+    let data: &[u8] = match &shrunk {
+        Some(s) => {
+            desired = format!("{}.{}", split_name(&desired).0, s.ext);
+            &s.data
+        }
+        None => data,
+    };
     let at = |f: &str| format!("{ATTACH_DIR}/{f}");
     let (file, needs_write) = choose_name(|f| store.exists(&at(f)), |f| store.read(&at(f)).ok(), &desired, data);
     if needs_write {

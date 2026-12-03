@@ -1,6 +1,6 @@
 [package]
 name = "studynotes"
-version = "0.5.0"
+version = "0.5.1"
 description = "シンプルな学習用ノートアプリ"
 edition = "2021"
 
@@ -27,6 +27,7 @@ argon2 = "0.5"
 zeroize = "1"
 hmac = "0.12"
 md-5 = "0.10"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 
 # PC だけで使うもの（Android ではごみ箱・資格情報マネージャーを使わない）
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -45,3 +46,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# スマホ：接続コードの QR コードを読み取る
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"

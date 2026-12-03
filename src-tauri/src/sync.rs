@@ -40,16 +40,23 @@ impl SyncConfig {
     }
 }
 
-/// アカウントID（または URL）から接続先の URL
-pub fn endpoint_from(account: &str) -> Result<String, String> {
+/// アカウントID（または URL）から接続先の URL。URL の後ろにバケット名（/notes）が付いていれば、それも返す
+pub fn endpoint_from(account: &str) -> Result<(String, Option<String>), String> {
     let a = account.trim().trim_end_matches('/');
     if a.starts_with("http://") || a.starts_with("https://") {
-        return Ok(a.to_string());
+        let u = reqwest::Url::parse(a).map_err(|_| "接続先のURLが正しくありません".to_string())?;
+        let host = u.host_str().ok_or("接続先のURLが正しくありません")?;
+        let origin = match u.port() {
+            Some(p) => format!("{}://{host}:{p}", u.scheme()),
+            None => format!("{}://{host}", u.scheme()),
+        };
+        let bucket = u.path().trim_matches('/').split('/').next().filter(|b| !b.is_empty()).map(str::to_string);
+        return Ok((origin, bucket));
     }
     if a.is_empty() || !a.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("アカウントIDが正しくありません（32桁の英数字です）".into());
     }
-    Ok(format!("https://{a}.r2.cloudflarestorage.com"))
+    Ok((format!("https://{a}.r2.cloudflarestorage.com"), None))
 }
 
 // ---------------- 接続コード ----------------
@@ -415,7 +422,11 @@ mod tests {
         assert_eq!(k.as_deref(), Some("KEY"));
         assert!(parse_code("SN", &code).unwrap_err().contains("RedNote"));
         assert!(parse_code("RN", &code[..code.len() - 5]).is_err());
-        assert_eq!(endpoint_from("0123abcd").unwrap(), "https://0123abcd.r2.cloudflarestorage.com");
+        assert_eq!(endpoint_from("0123abcd").unwrap(), ("https://0123abcd.r2.cloudflarestorage.com".to_string(), None));
+        assert_eq!(
+            endpoint_from(" https://8c1b51.r2.cloudflarestorage.com/notes ").unwrap(),
+            ("https://8c1b51.r2.cloudflarestorage.com".to_string(), Some("notes".to_string()))
+        );
         assert!(endpoint_from("bad id!").is_err());
     }
 

@@ -307,6 +307,17 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
     saveSettings();
   });
 
+  // 画像
+  const shrink = h("input", { type: "checkbox", checked: settings.imageShrink });
+  shrink.addEventListener("change", () => {
+    settings.imageShrink = shrink.checked;
+    saveSettings();
+  });
+  const imageSection = section(
+    "画像",
+    row("", h("label", { class: "check" }, shrink, "貼った大きな画像を縮めて保存する（おすすめ）"), "長い辺が 2000px を超える写真などを、2000px の JPEG にして保存します。容量と同期の時間を節約できます。撮影場所などの情報も消えます"),
+  );
+
   // 同期（Cloudflare R2）
   const syncSection = section("同期", syncSettings());
 
@@ -325,6 +336,7 @@ export function openSettings(handlers: { changeVault: () => void; changed: () =>
       { class: "settings-body" },
       section("ノートフォルダ", row("場所", h("div", { class: "inline" }, h("code", { class: "path" }, vault.root || "未選択"), changeVault))),
       syncSection,
+      imageSection,
       section("表示", row("テーマ", theme), row("本文の文字サイズ", font)),
       section(
         T.maskSection,

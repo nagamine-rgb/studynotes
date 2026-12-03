@@ -5,6 +5,7 @@ import { api, errorText, type SyncInfo } from "./api";
 import { modal } from "./dialogs";
 import { h, toast } from "./dom";
 import { APP_NAME, REDNOTE } from "./flavor";
+import { qrSvg, scanButton } from "./qr";
 
 const AFTER_SAVE_MS = 4_000;
 const EVERY_MS = 60_000;
@@ -119,6 +120,21 @@ export function showCodeDialog(code: string, first = false): void {
     void navigator.clipboard?.writeText(code);
     copy.textContent = "コピーしました";
   });
+  // QR コード：押したときだけ出す（人に見られないように）
+  const qrArea = h("div", { class: "qr-area" });
+  const qrBtn = h("button", { class: "btn primary", type: "button" }, "QR コードで表示");
+  qrBtn.addEventListener("click", () => {
+    if (qrArea.childElementCount) {
+      qrArea.replaceChildren();
+      qrBtn.textContent = "QR コードで表示";
+      return;
+    }
+    qrArea.replaceChildren(
+      qrSvg(code),
+      h("p", { class: "muted small" }, `スマホの ${APP_NAME} で［接続コードでつなぐ］→［QR コードを読み取る］を押し、この QR コードを写してください。`),
+    );
+    qrBtn.textContent = "QR コードを隠す";
+  });
   const body = h(
     "div",
     { class: "sync-form" },
@@ -130,6 +146,8 @@ export function showCodeDialog(code: string, first = false): void {
         ? "ほかの端末（スマホなど）で RedNote を初めて開くとき、空のフォルダを選んで「接続コードでつなぐ」にこのコードを貼ります。暗号化の鍵も入っているので、パスワードと同じように人に見せないでください。"
         : `ほかの端末（スマホなど）の ${APP_NAME} で、設定 → 同期 →［接続コードでつなぐ］にこのコードを貼ります。Cloudflare のキーが入っているので、人に見せないでください。`,
     ),
+    h("div", { class: "inline" }, qrBtn),
+    qrArea,
     h("div", { class: "recovery-key" }, h("code", {}, code), copy),
     h("p", { class: "muted small" }, "この画面は、設定 → 同期 →［接続コードを表示］からいつでも開けます。"),
   );
@@ -159,7 +177,7 @@ export function setupDialog(done: () => void): void {
       h("li", {}, "R2 →［API トークンを管理］→ トークンを作る。権限は「オブジェクトの読み取りと書き込み」、対象はそのバケット"),
       h("li", {}, "表示された「アクセスキーID」「シークレットアクセスキー」と、R2 の画面にある「アカウントID」を下に入れる"),
     ),
-    field("アカウントID", account),
+    field("アカウントID", account, "R2 のバケットの設定画面にある S3 API の URL（https://…cloudflarestorage.com/バケット名）をそのまま貼っても大丈夫です"),
     field("バケット名", bucket),
     field("アクセスキーID", ak),
     field("シークレットアクセスキー", sk),
@@ -198,8 +216,9 @@ export function joinDialog(done: () => void): void {
     "form",
     { class: "sync-form" },
     h("div", { class: "modal-head" }, h("h2", {}, "接続コードでつなぐ"), h("button", { class: "btn", type: "button", onclick: () => m.close() }, "閉じる")),
-    h("p", { class: "muted small" }, "1台目の 設定 → 同期 →［接続コードを表示］のコードを貼ってください。つないだ後、Cloudflare にあるノートがこのフォルダに届きます。"),
+    h("p", { class: "muted small" }, "1台目の 設定 → 同期 →［接続コードを表示］のコードを貼るか、QR コードを読み取ってください。つないだ後、Cloudflare にあるノートがこのフォルダに届きます。"),
     input,
+    scanButton(input, () => form.requestSubmit()),
     err,
     h("div", { class: "inline" }, ok),
   );

@@ -1,7 +1,8 @@
 // `tauri android init` で生成された Android プロジェクトに、StudyNotes 用の設定を書き足す（CI で実行）
-//  1. Dropsync などの同期フォルダを読み書きするための「すべてのファイルへのアクセス」権限
+//  1. FolderSync などの同期フォルダを読み書きするための「すべてのファイルへのアクセス」権限
 //  2. 起動時に、その権限がなければ許可画面を開く／画面をステータスバー・ナビゲーションバーの内側に収める（MainActivity）
 //  3. リリース用の署名（keystore.properties があるとき）
+//  4. QR コードの読み取り（カメラ）を許可する設定。スマホのときだけ使うので、ここで作る
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -161,3 +162,20 @@ android {`,
 } else {
   console.log("keystore.properties がないため、署名なしでビルドします");
 }
+
+// 4. 接続コードの QR コードを読み取る（バーコード読み取りプラグイン）。PC 版には入れない
+writeFileSync(
+  "src-tauri/capabilities/mobile.json",
+  JSON.stringify(
+    {
+      identifier: "mobile",
+      description: "スマホ：QR コードの読み取り",
+      windows: ["main"],
+      platforms: ["android", "iOS"],
+      permissions: ["barcode-scanner:default"],
+    },
+    null,
+    2,
+  ) + "\n",
+);
+console.log("capabilities/mobile.json を作りました");
