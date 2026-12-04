@@ -236,6 +236,11 @@ export class Pane {
     else if (this.path) this.editor.focus();
   }
 
+  /** 文末から書き始める */
+  focusEnd(): void {
+    if (!this.masked && this.path) this.editor.focusEnd();
+  }
+
   goToLine(line: number): void {
     if (!this.masked) {
       this.editor.goToLine(line);

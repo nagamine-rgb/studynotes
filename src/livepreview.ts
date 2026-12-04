@@ -140,6 +140,9 @@ class HrWidget extends WidgetType {
   }
 }
 
+/** バックリンクの一覧を開いているか（全ノート共通） */
+let backlinksOpen = false;
+
 class BacklinksWidget extends WidgetType {
   constructor(
     readonly items: { path: string; label: string; dir: string }[],
@@ -151,12 +154,25 @@ class BacklinksWidget extends WidgetType {
     return JSON.stringify(o.items) === JSON.stringify(this.items);
   }
   toDOM() {
+    // 1行だけの控えめな表示。押すと一覧を開く（開いたかどうかはノートを替えても覚えておく）
     const box = document.createElement("div");
     box.className = "cm-backlinks";
-    const title = document.createElement("div");
-    title.className = "backlinks-title";
-    title.textContent = `バックリンク（${this.items.length}件）`;
-    box.append(title);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "backlinks-toggle";
+    const list = document.createElement("div");
+    list.className = "backlinks-list";
+    const paint = () => {
+      toggle.textContent = `↩ バックリンク ${this.items.length}件 ${backlinksOpen ? "▾" : "▸"}`;
+      toggle.setAttribute("aria-expanded", String(backlinksOpen));
+      toggle.title = "このノートへリンクしているノート";
+      list.hidden = !backlinksOpen;
+    };
+    toggle.addEventListener("mousedown", (e) => e.preventDefault());
+    toggle.addEventListener("click", () => {
+      backlinksOpen = !backlinksOpen;
+      paint();
+    });
     for (const it of this.items) {
       const a = document.createElement("a");
       a.href = "#";
@@ -173,12 +189,15 @@ class BacklinksWidget extends WidgetType {
         e.preventDefault();
         this.open(it.path, e.ctrlKey || e.metaKey);
       });
-      box.append(a);
+      list.append(a);
     }
+    paint();
+    box.append(toggle, list);
     return box;
   }
-  ignoreEvent() {
-    return true;
+  // ボタンとリンク以外（行の空いているところ）を押したときは、ふつうにエディタへ（文末にカーソル）
+  ignoreEvent(e: Event) {
+    return !!(e.target as HTMLElement | null)?.closest?.("button, a");
   }
 }
 
@@ -363,9 +382,9 @@ export function buildDecorations(state: EditorState, focused: boolean, opts: Liv
     pair(/(?<![*\w])\*(?!\s)([^*\n]+?)\*(?![*\w])/g, 1, "cm-em");
     pair(/(?<![_\w])_(?!\s)([^_\n]+?)_(?![_\w])/g, 1, "cm-em");
   }
-  // 末尾にバックリンク
+  // 末尾にバックリンク（0件なら何も出さない）
   const bl = opts.backlinks();
-  out.push(Decoration.widget({ widget: new BacklinksWidget(bl, opts.openBacklink), block: true, side: 1 }).range(doc.length));
+  if (bl.length) out.push(Decoration.widget({ widget: new BacklinksWidget(bl, opts.openBacklink), block: true, side: 1 }).range(doc.length));
   return Decoration.set(out, true);
 }
 

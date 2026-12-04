@@ -437,7 +437,11 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .cm-image-menu button:hover { background: rgba(255, 255, 255, 0.15); }
 .cm-image-menu button.on { text-decoration: underline; text-underline-offset: 4px; }
 .cm-image.missing { line-height: 1.6; display: inline-block; padding: 6px 12px; border: 1px dashed var(--border-strong); border-radius: 6px; color: var(--muted); font-size: 12px; }
-.cm-backlinks { margin: 36px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
+/* バックリンク：本文の最後に1行だけ（区切り線なし）。押すと一覧 */
+.cm-backlinks { margin: 20px 0 0; font-size: 13px; }
+.backlinks-toggle { border: 0; background: none; padding: 4px 8px; margin-left: -8px; border-radius: 4px; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.backlinks-toggle:hover { background: var(--accent-soft); color: var(--text); }
+.backlinks-list { padding: 2px 0 0 14px; border-left: 2px solid var(--border); margin-left: 2px; }
 .cm-backlinks a.bl { display: block; padding: 2px 0; color: var(--accent); text-decoration: none; }
 .cm-backlinks a.bl:hover { text-decoration: underline; }
 

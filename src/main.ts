@@ -385,7 +385,7 @@ class App {
     try {
       const p = await vault.createNote(folder, name);
       await this.openPath(p, false);
-      this.active.focus();
+      this.active.focusEnd();
       this.refreshPreviews();
     } catch (e) {
       toast(errorText(e), "error");
@@ -477,6 +477,7 @@ class App {
   async openDiary(date: Date, other: boolean): Promise<void> {
     const key = ymd(date);
     let path = vault.notePaths().find((p) => diaryDateOf(p) === key) ?? null;
+    const created = !path;
     if (!path) {
       try {
         const target = diaryPath(date);
@@ -490,6 +491,8 @@ class App {
     await this.openPath(path, other);
     this.explorer.reveal(path);
     this.closeDrawer();
+    // 新しく作った日記は、見出しの下から書き始める
+    if (created) (this.active.path === path ? this.active : Object.values(this.panes).find((p) => p.path === path))?.focusEnd();
   }
 
   async openVault(path: string): Promise<void> {

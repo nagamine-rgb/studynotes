@@ -326,6 +326,13 @@ export class NoteEditor {
     this.view.focus();
   }
 
+  /** 文末にカーソルを置いて書き始められるようにする（新しいノート・日記） */
+  focusEnd(): void {
+    const end = this.view.state.doc.length;
+    this.view.dispatch({ selection: { anchor: end }, scrollIntoView: true });
+    this.view.focus();
+  }
+
   /** 選択範囲を記号で囲む／外す（選択がなければ記号の間にカーソル） */
   wrap(open: string, close: string): void {
     const v = this.view;
