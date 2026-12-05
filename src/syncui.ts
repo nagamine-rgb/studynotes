@@ -5,7 +5,9 @@ import { api, errorText, type SyncInfo } from "./api";
 import { modal } from "./dialogs";
 import { h, toast } from "./dom";
 import { APP_NAME, REDNOTE } from "./flavor";
+import { cloudServiceOf } from "./lib/cloudpath";
 import { qrSvg, scanButton } from "./qr";
+import { settings } from "./settings";
 
 const AFTER_SAVE_MS = 4_000;
 const EVERY_MS = 60_000;
@@ -154,6 +156,17 @@ export function showCodeDialog(code: string, first = false): void {
   const m = modal("接続コード", body);
 }
 
+/** ノートフォルダがクラウドの同期フォルダの中なら、注意書き */
+function cloudWarning(): HTMLElement | null {
+  const service = cloudServiceOf(settings.vaultPath);
+  if (!service) return null;
+  return h(
+    "p",
+    { class: "sync-warning", role: "note" },
+    `今のノートフォルダは ${service} の同期フォルダの中のようです。Cloudflare 同期と二重になると、競合が増えたりファイルが消えたりするおそれがあります。${service} の外にフォルダを作り直してから同期するのがおすすめです。`,
+  );
+}
+
 /** 1台目：Cloudflare R2 の情報を入れて設定する */
 export function setupDialog(done: () => void): void {
   const field = (label: string, input: HTMLInputElement, note?: string) =>
@@ -170,6 +183,7 @@ export function setupDialog(done: () => void): void {
     "form",
     { class: "sync-form" },
     h("div", { class: "modal-head" }, h("h2", {}, "Cloudflare R2 で同期する"), h("button", { class: "btn", type: "button", onclick: () => m.close() }, "閉じる")),
+    cloudWarning(),
     h(
       "ol",
       { class: "muted small sync-steps" },
@@ -216,6 +230,7 @@ export function joinDialog(done: () => void): void {
     "form",
     { class: "sync-form" },
     h("div", { class: "modal-head" }, h("h2", {}, "接続コードでつなぐ"), h("button", { class: "btn", type: "button", onclick: () => m.close() }, "閉じる")),
+    cloudWarning(),
     h("p", { class: "muted small" }, "1台目の 設定 → 同期 →［接続コードを表示］のコードを貼るか、QR コードを読み取ってください。つないだ後、Cloudflare にあるノートがこのフォルダに届きます。"),
     input,
     scanButton(input, () => form.requestSubmit()),
@@ -254,6 +269,7 @@ export function syncSettings(): HTMLElement {
     if (!i?.configured) {
       box.replaceChildren(
         h("div", { class: "muted small" }, "Cloudflare R2（無料枠あり）を使って、PC とスマホのノートを直接同期します。FolderSync などは使わなくなります。"),
+        cloudWarning() ?? "",
         h(
           "div",
           { class: "inline" },

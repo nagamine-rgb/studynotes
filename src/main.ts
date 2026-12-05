@@ -23,6 +23,8 @@ import {
   type PaneId,
 } from "./settings";
 import { vault } from "./vault";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { cloudServiceOf } from "./lib/cloudpath";
 import { APP_NAME, diaryDateOf, diaryPath, diaryTemplate, REDNOTE, T, ymd } from "./flavor";
 import { DiaryCalendar } from "./calendar";
 import { showKeyEntry, showSetup } from "./lock";
@@ -435,11 +437,24 @@ class App {
 
   async chooseVault(): Promise<void> {
     if (this.mobile) {
-      openFolderBrowser(settings.vaultPath ?? "/storage/emulated/0", (p) => void this.openVault(p));
+      openFolderBrowser(settings.vaultPath ?? "/storage/emulated/0", (p) => void this.confirmFolder(p));
       return;
     }
     const p = await pickVaultFolder();
-    if (p) await this.openVault(p);
+    if (p) await this.confirmFolder(p);
+  }
+
+  /** 選んだフォルダがクラウドの同期フォルダの中なら、注意してから開く */
+  private async confirmFolder(path: string): Promise<void> {
+    const service = cloudServiceOf(path);
+    if (service) {
+      const ok = await ask(
+        `このフォルダは ${service} の同期フォルダの中のようです。\n\n${APP_NAME} の Cloudflare 同期を使うときは、${service} の同期と二重になり、競合が増えたりファイルが消えたりするおそれがあります。\n\nOneDrive・Dropbox などの外（例：C:\\Notes）に作るのがおすすめです。Cloudflare 同期を使わず ${service} だけで同期するなら、このままで大丈夫です。`,
+        { title: APP_NAME, kind: "warning", okLabel: "このまま使う", cancelLabel: "選び直す" },
+      );
+      if (!ok) return this.chooseVault();
+    }
+    await this.openVault(path);
   }
 
   /** RedNote：フォルダを開ける（初めてなら暗号化フォルダにする・この端末で初めてなら回復キー）。false なら開けなかった */
@@ -592,13 +607,20 @@ class App {
 function showWelcome(app: App): void {
   const pick = h("button", { class: "btn primary big", type: "button" }, "ノートフォルダを選ぶ");
   pick.addEventListener("click", () => void app.chooseVault());
+  const cloudNote = h(
+    "p",
+    { class: "welcome-note" },
+    app.mobile
+      ? "FolderSync などで同期しているフォルダは選ばないでください（アプリの同期と二重になります）。"
+      : "Cloudflare で同期するときは、OneDrive・Dropbox・Google ドライブなどの同期フォルダの外（例：C:\\Notes）に作ってください。Windows の「ドキュメント」が OneDrive の中になっていることもあります。",
+  );
   document.body.replaceChildren(
     h(
       "div",
       { class: "welcome" },
       REDNOTE
-        ? h("div", { class: "welcome-card" }, h("h1", {}, "RedNote"), h("p", {}, "秘密の日記と創作のノート"), h("p", { class: "muted" }, "ノートを保存するフォルダを選んでください。はじめて使うときは空のフォルダを選びます。中身はファイル名も含めてすべて暗号化され、RedNote 以外では読めません。"), pick)
-        : h("div", { class: "welcome-card" }, h("h1", {}, "StudyNotes"), h("p", {}, "シンプルな学習用ノート"), h("p", { class: "muted" }, app.mobile ? "FolderSync などで同期しているノートのフォルダを選んでください。" : "ノートを保存するフォルダを選んでください。中のノートは普通の .md ファイルなので、ほかのアプリでも開けます。"), pick),
+        ? h("div", { class: "welcome-card" }, h("h1", {}, "RedNote"), h("p", {}, "秘密の日記と創作のノート"), h("p", { class: "muted" }, "ノートを保存するフォルダを選んでください。はじめて使うときは空のフォルダを選びます。中身はファイル名も含めてすべて暗号化され、RedNote 以外では読めません。"), cloudNote, pick)
+        : h("div", { class: "welcome-card" }, h("h1", {}, "StudyNotes"), h("p", {}, "シンプルな学習用ノート"), h("p", { class: "muted" }, app.mobile ? "ノートを保存するフォルダを選んでください。ほかの端末と同期するときは、新しい空のフォルダを選んで、あとで 設定 → 同期 でつなぎます。" : "ノートを保存するフォルダを選んでください。中のノートは普通の .md ファイルなので、ほかのアプリでも開けます。"), cloudNote, pick),
     ),
   );
   pick.focus();

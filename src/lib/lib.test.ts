@@ -239,3 +239,19 @@ describe("rednote conflict names", () => {
     ]);
   });
 });
+
+import { cloudServiceOf } from "./cloudpath";
+describe("cloud folders", () => {
+  it("detects common sync folders", () => {
+    expect(cloudServiceOf("C:\\Users\\taro\\OneDrive\\ドキュメント\\StudyNotes")).toBe("OneDrive");
+    expect(cloudServiceOf("C:\\Users\\taro\\OneDrive - 会社\\Notes")).toBe("OneDrive");
+    expect(cloudServiceOf("D:\\Dropbox\\StudyNotes")).toBe("Dropbox");
+    expect(cloudServiceOf("C:\\Users\\taro\\Dropbox (Personal)\\a")).toBe("Dropbox");
+    expect(cloudServiceOf("G:\\マイドライブ\\notes")).toBe("Google ドライブ");
+    expect(cloudServiceOf("C:\\Users\\taro\\Google Drive\\x")).toBe("Google ドライブ");
+    expect(cloudServiceOf("/storage/emulated/0/FolderSync/StudyNotes")).toBe("FolderSync");
+    expect(cloudServiceOf("C:\\Notes\\StudyNotes")).toBeNull();
+    expect(cloudServiceOf("/storage/emulated/0/Documents/StudyNotes")).toBeNull();
+    expect(cloudServiceOf("C:\\Users\\taro\\Documents\\boxes")).toBeNull();
+  });
+});

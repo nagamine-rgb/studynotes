@@ -729,3 +729,6 @@ code.path { font-family: var(--mono); font-size: 12px; background: var(--code-bg
 .qr-area { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .qr-box { width: min(300px, 70vw); background: #fff; padding: 8px; border-radius: 6px; border: 1px solid var(--border); }
 .qr-box svg { display: block; width: 100%; height: auto; }
+.welcome-note { font-size: 12.5px; line-height: 1.7; color: var(--muted); background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 0 0 12px; }
+.sync-warning { font-size: 12.5px; line-height: 1.7; margin: 0; padding: 8px 10px; border-radius: 6px; background: #fef3c7; color: #78350f; }
+[data-theme="dark"] .sync-warning { background: #3a2f12; color: #fde68a; }
