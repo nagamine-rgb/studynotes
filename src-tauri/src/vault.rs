@@ -621,3 +621,23 @@ pub async fn crypt_join(app: AppHandle, state: State<'_, AppState>, path: String
     remember_key(&app, &root, &v)?;
     open_store(&app, &state, Store::Crypt(Arc::new(Mutex::new(v))))
 }
+
+// ---------- 取り込み（Obsidian など） ----------
+
+/// フォルダやファイルを、ノートフォルダの dest に取り込む
+#[tauri::command(async)]
+pub fn import_paths(state: State<AppState>, paths: Vec<String>, dest: String) -> Result<crate::import::ImportSummary, String> {
+    let store = store_of(&state)?;
+    Ok(crate::import::import_paths(&store, &paths, dest.trim_matches('/')))
+}
+
+/// RedNote：取り込み口（取り込み フォルダ）の中身を暗号化して取り込む。何もなければ None
+#[tauri::command(async)]
+pub fn import_inbox(state: State<AppState>) -> Result<Option<crate::import::ImportSummary>, String> {
+    let store = store_of(&state)?;
+    if !store.is_crypt() {
+        return Ok(None);
+    }
+    let _ = fs::create_dir_all(store.root().join(crate::import::INBOX));
+    Ok(crate::import::import_inbox(&store))
+}

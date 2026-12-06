@@ -19,6 +19,8 @@ export interface EditorOptions extends Omit<LivePreviewOptions, "openLink"> {
   onOpenLink(target: string, heading: string | null, other: boolean): void;
   linkExists(target: string): boolean;
   noteNames(): string[];
+  /** タグの候補（多い順） */
+  tagNames(): string[];
   onImages(files: File[], pos: number): void;
   onIssueAction(id: number, action: "accept" | "ignore"): void;
   onFocus(): void;
@@ -166,6 +168,22 @@ function slashCompletion(ctx: CompletionContext): CompletionResult | null {
   return { from, options: [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => option(n, n)), filter: false };
 }
 
+/** # のあとに1文字以上打つと、今あるタグを候補に出す */
+function tagCompletion(names: () => string[]) {
+  return (ctx: CompletionContext): CompletionResult | null => {
+    const m = ctx.matchBefore(/(?:^|[\s（「『【、。,，(])#[\p{L}\p{N}_\-/]+$/u);
+    if (!m) return null;
+    const hash = m.text.lastIndexOf("#");
+    const typed = m.text.slice(hash + 1).toLowerCase();
+    const options = names()
+      .filter((t) => t.toLowerCase().includes(typed) && t.toLowerCase() !== typed)
+      .slice(0, 30)
+      .map((t) => ({ label: `#${t}`, apply: `#${t} `, type: "tag" }));
+    if (!options.length) return null;
+    return { from: m.from + hash, options, filter: false };
+  };
+}
+
 export class NoteEditor {
   view: EditorView;
   private applyingExternal = false;
@@ -205,7 +223,7 @@ export class NoteEditor {
       ),
       issueField,
       issueTooltip(opts.onIssueAction),
-      autocompletion({ override: [linkCompletion(opts.noteNames), slashCompletion], icons: false }),
+      autocompletion({ override: [linkCompletion(opts.noteNames), slashCompletion, tagCompletion(opts.tagNames)], icons: false }),
       keymap.of([
         {
           key: "Mod-h",

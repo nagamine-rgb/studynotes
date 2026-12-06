@@ -255,3 +255,32 @@ describe("cloud folders", () => {
     expect(cloudServiceOf("C:\\Users\\taro\\Documents\\boxes")).toBeNull();
   });
 });
+
+import { extractTags, frontmatterLines, tagMatches } from "./tags";
+describe("tags", () => {
+  it("finds inline and frontmatter tags like Obsidian", () => {
+    const text = [
+      "---",
+      "tags: [英語, 文法]",
+      "aliases: [x]",
+      "---",
+      "# 見出しはタグではない",
+      "今日は #英語 と #歴史/鎌倉 を勉強。#1 は番号、#英語 は重複",
+      "URL https://example.com/#frag と [[ノート#見出し]] はタグではない",
+      "`#コード` も ``` も除く（全角の（#括弧） はタグ）",
+      "```",
+      "#フェンスの中",
+      "```",
+      "#行頭タグ",
+    ].join("\n");
+    expect(extractTags(text)).toEqual(["英語", "文法", "歴史/鎌倉", "括弧", "行頭タグ"]);
+    expect(frontmatterLines(text)).toBe(4);
+    expect(extractTags("---\ntags:\n  - 創作\n  - \"日記\"\n---\n本文")).toEqual(["創作", "日記"]);
+    expect(extractTags("#English と #english")).toEqual(["English"]);
+  });
+  it("matches nested tags", () => {
+    expect(tagMatches("歴史/鎌倉", "歴史")).toBe(true);
+    expect(tagMatches("歴史", "#歴史")).toBe(true);
+    expect(tagMatches("歴史学", "歴史")).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 // ノートフォルダの中身（一覧・本文・リンク索引）をメモリに持つ
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type Entry } from "./api";
+import { extractTags, tagMatches } from "./lib/tags";
 import { REDNOTE } from "./flavor";
 import { type Conflict, findConflicts } from "./lib/conflicts";
 import { dirName, extractLinks, fileName, joinPath, noteName, renameLinks, resolveLink } from "./lib/links";
@@ -108,6 +109,40 @@ class Vault {
   /** 同期アプリが作った競合コピー */
   conflicts(): Conflict[] {
     return findConflicts(this.entries.filter((e) => !e.is_dir).map((e) => e.path));
+  }
+
+  // ---------- タグ ----------
+  private tagCache = new Map<string, { content: string; tags: string[] }>();
+
+  /** ノートのタグ（本文が変わったときだけ数え直す） */
+  tagsOf(path: string): string[] {
+    const content = this.notes.get(path);
+    if (content === undefined) return [];
+    const c = this.tagCache.get(path);
+    if (c && c.content === content) return c.tags;
+    const tags = extractTags(content);
+    this.tagCache.set(path, { content, tags });
+    return tags;
+  }
+
+  /** すべてのタグと、付いているノートの数（多い順） */
+  allTags(): { name: string; count: number }[] {
+    const map = new Map<string, { name: string; count: number }>();
+    for (const p of this.notes.keys()) {
+      for (const t of this.tagsOf(p)) {
+        const k = t.toLowerCase();
+        const e = map.get(k);
+        if (e) e.count++;
+        else map.set(k, { name: t, count: 1 });
+      }
+    }
+    for (const k of this.tagCache.keys()) if (!this.notes.has(k)) this.tagCache.delete(k);
+    return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ja"));
+  }
+
+  /** そのタグ（下の階層も含む）が付いたノートか */
+  hasTag(path: string, tag: string): boolean {
+    return this.tagsOf(path).some((t) => tagMatches(t, tag));
   }
 
   backlinks(path: string): string[] {

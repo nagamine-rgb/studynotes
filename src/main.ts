@@ -29,6 +29,7 @@ import { APP_NAME, diaryDateOf, diaryPath, diaryTemplate, REDNOTE, T, ymd } from
 import { DiaryCalendar } from "./calendar";
 import { showKeyEntry, showSetup } from "./lock";
 import { syncCtl } from "./syncui";
+import { afterImport } from "./importui";
 
 const WELCOME_NOTE = `# はじめに
 
@@ -50,6 +51,12 @@ StudyNotes へようこそ。ノートはこのフォルダの中に、普通の
 ## 画像
 編集中にスクリーンショットを **Ctrl+V** で貼ると、attachments フォルダに保存されます。
 
+## タグ
+本文に #英語 #歴史/鎌倉 のように書くとタグになります。左の一覧の下の「タグ」を押すと、そのタグのノートだけに絞り込めます（絞り込み欄に #英語 と打っても同じ）。
+
+## 取り込み
+Obsidian のノートは、左の一覧の［↓］（取り込み）でフォルダごと取り込めます。このフォルダにコピーするだけでも読み込まれます。
+
 ## AI
 上のメニューの「AI」ボタン（**Ctrl+Shift+A**）で、いま開いているノートの誤字チェックや、ノートについての質問ができます。⚙ 設定でAIサービスとAPIキーを選んでください。
 `;
@@ -61,6 +68,13 @@ RedNote へようこそ。秘密の日記と創作のためのノートです。
 ## 鍵
 - このフォルダのノートと画像は、**ファイル名も含めてすべて暗号化**して保存されます。同期フォルダの中を見ても、名前も中身も分かりません
 - 鍵はこの端末に保存されているので、パスコードはいりません
+
+## 取り込み
+- このフォルダの中の「取り込み」フォルダに、Obsidian のフォルダや .md・画像を入れておくと、自動で暗号化して取り込みます（取り込めた元のファイルは消えます）
+- 左の一覧の［↓］（取り込み）から、フォルダやファイルを選んで取り込むこともできます
+
+## タグ
+- 本文に #英語 のように書くとタグになります。左の一覧の「タグ」から、そのタグのノートだけに絞り込めます
 
 ## 同期
 - ⚙ 設定 → 同期 で Cloudflare R2 につなぐと、PC とスマホでノートを同期できます（送る中身も暗号化したまま）
@@ -111,9 +125,15 @@ class App {
       },
       issueAction: (p: Pane, id: number, a: "accept" | "ignore") => this.ai.issueAction(p, id, a),
       setStatus: (m: string) => (this.statusMsg.textContent = m),
+      openTag: (tag: string) => {
+        // エクスプローラーを出して、そのタグで絞り込む
+        this.showExplorer();
+        this.explorer.showTag(tag);
+      },
     };
     this.panes = { L: new Pane("L", host), R: new Pane("R", host) };
     this.explorer = new Explorer({
+      mobile: this.mobile,
       openConflicts: () => this.openConflicts(),
       openPath: (p, other, line) => void this.openPath(p, other, line),
       activePaths: () => (Object.values(this.panes) as Pane[]).filter((p) => this.visible(p.id)).map((p) => p.path).filter((p): p is string => !!p),
@@ -412,6 +432,41 @@ class App {
     }
   }
 
+  private inboxStarted = false;
+  private inboxBusy = false;
+
+  /** RedNote：取り込み口（取り込み フォルダ）に入れたノートを、暗号化して取り込む */
+  private startInbox(): void {
+    const check = async () => {
+      if (this.inboxBusy) return;
+      this.inboxBusy = true;
+      try {
+        const s = await api.importInbox();
+        if (s && (s.notes || s.images)) await afterImport(s);
+      } catch (e) {
+        toast(`取り込み口: ${errorText(e)}`, "error");
+      } finally {
+        this.inboxBusy = false;
+      }
+    };
+    void check();
+    if (this.inboxStarted) return;
+    this.inboxStarted = true;
+    window.setInterval(() => !document.hidden && void check(), 60_000);
+    window.addEventListener("focus", () => void check());
+    document.addEventListener("visibilitychange", () => !document.hidden && void check());
+  }
+
+  /** エクスプローラーを出す（スマホは引き出し） */
+  showExplorer(): void {
+    if (this.mobile) {
+      if (!this.root.classList.contains("drawer-open")) this.toggleExplorer();
+      return;
+    }
+    this.root.classList.remove("explorer-auto-hidden");
+    if (!workspace.explorerVisible) this.toggleExplorer();
+  }
+
   toggleExplorer(): void {
     if (this.mobile) {
       this.root.classList.toggle("drawer-open");
@@ -554,6 +609,7 @@ class App {
     this.unlisten = await listen<string[]>("vault-changed", (e) => void this.onExternalChange(e.payload));
     this.knownConflicts = new Set();
     this.checkConflicts();
+    if (REDNOTE) this.startInbox();
     void syncCtl.start(() => this.flushAll());
   }
 

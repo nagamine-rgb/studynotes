@@ -8,6 +8,15 @@ export interface Entry {
   is_dir: boolean;
 }
 
+export interface ImportSummary {
+  notes: number;
+  images: number;
+  skipped: number;
+  renamed: number;
+  converted: number;
+  errors: string[];
+}
+
 export interface SyncInfo {
   configured: boolean;
   bucket: string;
@@ -48,6 +57,8 @@ export const api = {
   syncCode: () => invoke<string>("sync_code"),
   syncDisconnect: () => invoke<void>("sync_disconnect"),
   syncNow: () => invoke<SyncSummary | null>("sync_now"),
+  importPaths: (paths: string[], dest: string) => invoke<ImportSummary>("import_paths", { paths, dest }),
+  importInbox: () => invoke<ImportSummary | null>("import_inbox"),
   absPath: (path: string) => invoke<string>("abs_path", { path }),
   listDirs: (path: string) => invoke<{ path: string; parent: string | null; dirs: string[]; notes: number }>("list_dirs", { path }),
   platform: () => invoke<string>("platform"),

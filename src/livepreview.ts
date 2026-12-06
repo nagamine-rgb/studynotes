@@ -2,12 +2,15 @@
 import { type EditorState, type Range, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { parseLink } from "./lib/links";
+import { TAG_RE } from "./lib/tags";
 import { createImageView } from "./imageview";
 import { findTables } from "./lib/table";
 import { TableWidget, tableRoom } from "./tablewidget";
 
 export interface LivePreviewOptions {
   linkExists(target: string): boolean;
+  /** タグを押したとき（そのタグで絞り込む） */
+  openTag(tag: string): void;
   imageSrc(nameOrPath: string): string | null;
   backlinks(): { path: string; label: string; dir: string }[];
   openLink(target: string, heading: string | null, other: boolean): void;
@@ -313,6 +316,10 @@ export function buildDecorations(state: EditorState, focused: boolean, opts: Liv
         fn(s, e, m);
       }
     };
+    // タグ #英語 #歴史/鎌倉
+    each(TAG_RE, (s, e, m) => {
+      out.push(Decoration.mark({ class: "cm-tag", attributes: { "data-tag": m[2].replace(/\/+$/, ""), title: `#${m[2]} で絞り込む` } }).range(s + m[1].length, e));
+    });
     // 画像 ![[名前|幅]] と ![説明](パス)
     each(/!\[\[([^\[\]\n]+)\]\]/g, (s, e, m) => {
       taken.push({ from: s, to: e });
@@ -418,10 +425,21 @@ export function livePreview(opts: LivePreviewOptions): Extension {
         queueMicrotask(() => view.dispatch({ effects: setFocused.of(false) }));
         return false;
       },
-      mousedown: (e) => {
+      mousedown: (e, view) => {
         if (e.button !== 0) return false;
         const el = e.target as HTMLElement;
         const mod = e.ctrlKey || e.metaKey;
+        // タグ：カーソルのない行ではクリックで絞り込み（カーソルのある行では Ctrl+クリック）
+        const tag = el.closest<HTMLElement>(".cm-tag");
+        if (tag) {
+          const line = view.state.doc.lineAt(view.posAtDOM(tag)).number;
+          const cur = view.state.doc.lineAt(view.state.selection.main.head).number;
+          if (mod || !view.hasFocus || line !== cur) {
+            e.preventDefault();
+            opts.openTag(tag.dataset.tag ?? "");
+            return true;
+          }
+        }
         const wl = el.closest<HTMLElement>(".cm-wl");
         // 整形表示中のリンクはクリックで開く。記号が見えている（編集中の）行では Ctrl+クリックで反対側に開く
         if (wl && (mod || wl.classList.contains("cm-rendered"))) {

@@ -1,5 +1,6 @@
 // 左パネル：フォルダ構造のエクスプローラーと全文検索
 import { APP_NAME, REDNOTE } from "./flavor";
+import { openImportDialog } from "./importui";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, errorText } from "./api";
@@ -17,6 +18,8 @@ export interface ExplorerHost {
   activePaths(): string[];
   renamed(map: Map<string, string>): void;
   removed(path: string): void;
+  /** スマホ版か */
+  readonly mobile: boolean;
 }
 
 interface Node {
@@ -55,6 +58,9 @@ function buildTree(): Node {
 
 const isNote = (p: string) => p.toLowerCase().endsWith(".md");
 
+/** タグの欄に最初に出す数 */
+const TAGS_SHOWN = 20;
+
 export class Explorer {
   el: HTMLElement;
   private treeEl: HTMLElement;
@@ -69,7 +75,7 @@ export class Explorer {
   private conflictBar: HTMLElement;
 
   constructor(private host: ExplorerHost) {
-    this.filterInput = h("input", { type: "search", class: "input", placeholder: "絞り込み…", "aria-label": "ノートを絞り込み" });
+    this.filterInput = h("input", { type: "search", class: "input", placeholder: "絞り込み…（#タグ でタグ）", "aria-label": "ノートを絞り込み" });
     this.filterInput.addEventListener("input", () => this.render());
     this.treeEl = h("div", { class: "tree", role: "tree", tabindex: 0 });
     this.searchInput = h("input", { type: "search", class: "input", placeholder: "全ノートを検索…", "aria-label": "全文検索" });
@@ -90,6 +96,10 @@ export class Explorer {
       h("span", { class: "explorer-title" }, "エクスプローラー"),
       iconButton("plus", "新規ノート（Ctrl+N）", () => void this.newNote(this.targetFolder())),
       iconButton("folderPlus", "新規フォルダ", () => void this.newFolder(this.targetFolder())),
+      // 取り込みは、フォルダを選んでいるときはそのフォルダ、それ以外は一番上へ
+      iconButton("import", "取り込み（Obsidian のノートなど）", () =>
+        openImportDialog(this.selected && vault.isDir(this.selected) ? this.selected : "", this.host.mobile),
+      ),
       iconButton("collapse", "すべて折りたたむ", () => {
         workspace.openFolders = [];
         saveWorkspace();
@@ -110,6 +120,12 @@ export class Explorer {
     this.treeEl.addEventListener("dragleave", (e) => (e.target as HTMLElement).closest(".row")?.classList.remove("drop"));
     this.treeEl.addEventListener("drop", (e) => void this.onDrop(e));
     this.quickEl.addEventListener("click", (e) => {
+      const tag = (e.target as HTMLElement).closest<HTMLElement>("[data-tag]");
+      if (tag) return this.showTag(tag.dataset.tag!);
+      if ((e.target as HTMLElement).closest("[data-more]")) {
+        this.allTagsShown = !this.allTagsShown;
+        return this.renderQuick();
+      }
       const r = (e.target as HTMLElement).closest<HTMLElement>("[data-path]");
       if (!r) return;
       this.host.openPath(r.dataset.path!, e.ctrlKey || e.metaKey);
@@ -121,6 +137,15 @@ export class Explorer {
     });
     document.addEventListener("click", () => this.closeMenu());
     vault.onChange(() => this.refresh());
+    // ノートを保存したら、タグの欄を少しあとで更新する
+    let tagTimer = 0;
+    window.addEventListener("notes-saved", () => {
+      clearTimeout(tagTimer);
+      tagTimer = window.setTimeout(() => {
+        this.renderQuick();
+        if (this.filterInput.value.trim().startsWith("#")) this.render();
+      }, 800);
+    });
   }
 
   refresh(): void {
@@ -175,6 +200,8 @@ export class Explorer {
     this.conflictBar.replaceChildren(h("span", { class: "warn-icon" }, "⚠"), `競合コピーが ${conflicts.length}件 あります`, h("span", { class: "cf-go" }, "確認 ›"));
     const active = new Set(this.host.activePaths());
     const q = this.filterInput.value.trim().toLowerCase();
+    // 「#タグ」で絞り込むと、そのタグ（下の階層も）が付いたノートだけ
+    const tagQuery = q.length > 1 && q.startsWith("#") ? q.slice(1) : null;
     const rows: HTMLElement[] = [];
     const row = (n: Node, depth: number) => {
       const isActive = active.has(n.path);
@@ -210,7 +237,7 @@ export class Explorer {
             row(c, depth);
             walk(c, depth + 1);
             if (rows.length === before + 1) rows.pop(); // 中に一致なし
-          } else if (c.name.toLowerCase().includes(q)) row(c, depth);
+          } else if (tagQuery ? isNote(c.path) && vault.hasTag(c.path, tagQuery) : c.name.toLowerCase().includes(q)) row(c, depth);
           continue;
         }
         row(c, depth);
@@ -218,7 +245,7 @@ export class Explorer {
       }
     };
     walk(buildTree(), 0);
-    if (!rows.length) rows.push(h("div", { class: "muted pad" }, q ? "一致するノートがありません" : "ノートがありません。＋で作成します"));
+    if (!rows.length) rows.push(h("div", { class: "muted pad" }, tagQuery ? `#${tagQuery} が付いたノートはありません` : q ? "一致するノートがありません" : "ノートがありません。＋で作成します"));
     this.treeEl.replaceChildren(...rows);
     this.renderQuick();
   }
@@ -228,12 +255,44 @@ export class Explorer {
     const pins = workspace.pins.filter(exists);
     const recent = workspace.recent.filter(exists).slice(0, 10);
     const item = (p: string) => h("div", { class: "row", "data-path": p, title: p }, icon("file", 14), h("span", { class: "label" }, noteName(p)));
+    const tags = vault.allTags();
+    const current = this.filterInput.value.trim().toLowerCase();
+    const shown = this.allTagsShown ? tags : tags.slice(0, TAGS_SHOWN);
+    const tagRow = (t: { name: string; count: number }) =>
+      h(
+        "button",
+        { type: "button", class: `tag-chip${current === `#${t.name.toLowerCase()}` ? " on" : ""}`, "data-tag": t.name, title: `#${t.name} が付いたノート（${t.count}件）` },
+        `#${t.name}`,
+        h("span", { class: "tag-count" }, String(t.count)),
+      );
     this.quickEl.replaceChildren(
       h("div", { class: "quick-title" }, "ピン留め"),
       ...(pins.length ? pins.map(item) : [h("div", { class: "muted pad small" }, "右クリック →「ピン留め」で追加")]),
       h("div", { class: "quick-title" }, "最近開いたノート"),
       ...recent.map(item),
+      h("div", { class: "quick-title" }, `タグ${tags.length ? `（${tags.length}）` : ""}`),
+      tags.length
+        ? h(
+            "div",
+            { class: "tag-list" },
+            ...shown.map(tagRow),
+            tags.length > TAGS_SHOWN
+              ? h("button", { type: "button", class: "tag-more", "data-more": "1" }, this.allTagsShown ? "少なく表示" : `ほか ${tags.length - TAGS_SHOWN}件`)
+              : null,
+          )
+        : h("div", { class: "muted pad small" }, "本文に #タグ と書くと、ここに出ます"),
     );
+  }
+
+  private allTagsShown = false;
+
+  /** タグで絞り込む（もう一度押すと解除） */
+  showTag(tag: string): void {
+    if (this.searching) this.toggleSearch(false);
+    const q = `#${tag}`;
+    this.filterInput.value = this.filterInput.value.trim().toLowerCase() === q.toLowerCase() ? "" : q;
+    this.render();
+    this.treeEl.scrollTop = 0;
   }
 
   private renderSearch(): void {
@@ -292,6 +351,7 @@ export class Explorer {
     const items: [string, () => void][] = [
       ["新規ノート", () => void this.newNote(folder)],
       ["新規フォルダ", () => void this.newFolder(folder)],
+      ["ここに取り込む（Obsidian など）…", () => openImportDialog(folder, this.host.mobile)],
     ];
     if (path) {
       if (isNote(path)) {

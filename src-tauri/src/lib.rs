@@ -2,6 +2,7 @@ mod ai;
 mod attachments;
 mod crypt;
 mod imgshrink;
+mod import;
 mod paths;
 mod s3;
 mod secrets;
@@ -106,6 +107,8 @@ pub fn run() {
             vault::sync_code,
             vault::sync_disconnect,
             vault::sync_now,
+            vault::import_paths,
+            vault::import_inbox,
             vault::abs_path,
             vault::open_in_default_app,
             vault::list_dirs,

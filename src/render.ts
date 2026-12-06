@@ -146,6 +146,21 @@ function applyWidths(state: StateCore) {
   }
 }
 
+/** #タグ（前が行頭・空白・全角の区切りのとき） */
+function tagRule(state: StateInline, silent: boolean): boolean {
+  if (state.src.charCodeAt(state.pos) !== 0x23) return false;
+  const prev = state.pos > 0 ? state.src[state.pos - 1] : "";
+  if (prev && !/[\s（「『【、。,，(]/.test(prev)) return false;
+  const m = /^#([\p{L}\p{N}_\-/]*[\p{L}_\-][\p{L}\p{N}_\-/]*)/u.exec(state.src.slice(state.pos));
+  if (!m) return false;
+  if (!silent) {
+    const t = state.push("tag", "span", 0);
+    t.content = m[1].replace(/\/+$/, "");
+  }
+  state.pos += m[0].length;
+  return true;
+}
+
 function sourceLines(state: StateCore) {
   for (const t of state.tokens) {
     if (t.map && t.nesting === 1) t.attrSet("data-line", String(t.map[0]));
@@ -170,6 +185,11 @@ function taskLists(state: StateCore) {
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 md.inline.ruler.before("link", "wikilink", wikilink);
+md.inline.ruler.before("emphasis", "tag", tagRule);
+md.renderer.rules.tag = (tokens, idx) => {
+  const t = tokens[idx].content;
+  return `<span class="tag" data-tag="${md.utils.escapeHtml(t)}" title="#${md.utils.escapeHtml(t)} で絞り込む">#${md.utils.escapeHtml(t)}</span>`;
+};
 md.inline.ruler.before("html_inline", "br_tag", brTag);
 md.block.ruler.before("table", "html_table", htmlTable, { alt: ["paragraph", "reference"] });
 md.block.ruler.before("table", "width_line", widthLine, { alt: ["paragraph", "reference", "blockquote"] });

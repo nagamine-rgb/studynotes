@@ -25,6 +25,7 @@ const ICONS: Record<string, string> = {
   chevron: '<path d="M9 6l6 6-6 6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  import: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
   folderPlus: '<path d="M3 6h7l2 2h9v11H3z"/><path d="M12 11v6M9 14h6"/>',
   collapse: '<path d="M7 10l5-5 5 5M7 19l5-5 5 5"/>',
   split: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',

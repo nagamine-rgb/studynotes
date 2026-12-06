@@ -20,6 +20,8 @@ export interface PaneHost {
   textChanged(pane: Pane, changes: { from: number; to: number; insertedLength: number }[]): void;
   issueAction(pane: Pane, id: number, action: "accept" | "ignore"): void;
   setStatus(msg: string): void;
+  /** タグで絞り込む */
+  openTag(tag: string): void;
 }
 
 interface OpenOptions {
@@ -100,6 +102,8 @@ export class Pane {
       openUrl: (url) => void openUrl(url),
       openImage: (name) => this.openImage(name),
       noteNames: () => vault.notePaths().map(noteName),
+      tagNames: () => vault.allTags().map((t) => t.name),
+      openTag: (tag) => this.host.openTag(tag),
       onImages: (files, pos) => void this.pasteImages(files, pos),
       saveImages: (files) => this.saveImages(files),
       onIssueAction: (id, action) => this.host.issueAction(this, id, action),
@@ -334,6 +338,11 @@ export class Pane {
 
   private onMaskClick(e: MouseEvent): void {
     const el = e.target as HTMLElement;
+    const tag = el.closest<HTMLElement>(".tag[data-tag]");
+    if (tag) {
+      this.host.openTag(tag.dataset.tag ?? "");
+      return;
+    }
     const wl = el.closest<HTMLAnchorElement>("a.wl");
     if (wl) {
       e.preventDefault();
