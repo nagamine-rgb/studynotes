@@ -8,6 +8,7 @@ import { EditorSelection, EditorState, Prec, RangeSetBuilder, StateEffect, State
 import { Decoration, type DecorationSet, drawSelection, EditorView, hoverTooltip, keymap, placeholder } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { parseLink, WIKILINK_RE } from "./lib/links";
+import { hiddenFrontEnd } from "./lib/tags";
 import { livePreview, refreshPreview, type LivePreviewOptions } from "./livepreview";
 import type { LocatedIssue } from "./lib/issues";
 import { toggleHighlight } from "./lib/text";
@@ -298,14 +299,15 @@ export class NoteEditor {
     this.applyingExternal = true;
     this.view.dispatch({
       changes: { from: 0, to: this.view.state.doc.length, insert: text },
-      selection: keepSelection ? EditorSelection.cursor(Math.min(sel.head, text.length)) : EditorSelection.cursor(0),
+      selection: EditorSelection.cursor(keepSelection ? Math.max(Math.min(sel.head, text.length), hiddenFrontEnd(text)) : hiddenFrontEnd(text)),
     });
     this.applyingExternal = false;
   }
 
   /** 別ノートを開いたとき：元に戻す履歴ごと作り直す */
   load(text: string): void {
-    this.view.setState(EditorState.create({ doc: text, extensions: this.extensions }));
+    // タグだけのフロントマターは隠すので、カーソルは本文の始まりに置く
+    this.view.setState(EditorState.create({ doc: text, selection: EditorSelection.cursor(hiddenFrontEnd(text)), extensions: this.extensions }));
   }
 
   replace(from: number, to: number, insert: string): void {

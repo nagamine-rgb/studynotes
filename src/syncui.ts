@@ -1,7 +1,7 @@
 // Cloudflare R2 との同期：いつ同期するか・下の状態表示・設定の画面
 // 同期するタイミング：開いたとき／保存して少したったとき／アプリに戻ったとき／開いている間は1分ごと
 import { ask } from "@tauri-apps/plugin-dialog";
-import { api, errorText, type SyncInfo } from "./api";
+import { api, errorText, isOffline, type SyncInfo } from "./api";
 import { modal } from "./dialogs";
 import { h, toast } from "./dom";
 import { APP_NAME, REDNOTE } from "./flavor";
@@ -54,6 +54,8 @@ class SyncController {
       const onBack = () => {
         if (!document.hidden && Date.now() - this.lastRun > ON_FOCUS_MIN_GAP_MS) void this.run();
       };
+      // ネットが戻ったら同期
+      window.addEventListener("online", () => void this.run());
       document.addEventListener("visibilitychange", onBack);
       window.addEventListener("focus", onBack);
     }
@@ -99,6 +101,13 @@ class SyncController {
     } catch (e) {
       const t = errorText(e);
       if (t === "BUSY") return;
+      if (isOffline(e)) {
+        // ネットにつながらないだけ：自動の同期では知らせず、表示だけ変えて、つながったらやり直す
+        this.render("オフライン", "error");
+        this.el.title = `${t}\nネットにつながると自動で同期します（クリックでもう一度）`;
+        if (manual) toast(`同期できません：${t}`, "error");
+        return;
+      }
       this.render("同期できません", "error");
       this.el.title = `${t}\nクリックでもう一度同期`;
       if (manual || t !== this.lastError) toast(`同期できません: ${t}`, "error");

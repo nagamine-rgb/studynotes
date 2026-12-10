@@ -131,10 +131,35 @@ fn now_amz() -> String {
     chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
 }
 
+/// 通信そのものの失敗（ネットにつながらない等）を表す印。画面側はこれを見て静かに扱う
+pub const OFFLINE: &str = "OFFLINE:";
+
+/// 通信の失敗をわかる言葉にする（URL は出さない）
+fn net_reason(e: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut chain = String::new();
+    let mut src = e.source();
+    while let Some(s) = src {
+        chain = s.to_string();
+        src = s.source();
+    }
+    let kind = if e.is_timeout() {
+        "時間内に応答がありません"
+    } else if chain.contains("dns") || chain.contains("resolve") || chain.contains("No address") || chain.contains("lookup") {
+        "ネットにつながっていません（名前を引けません）"
+    } else if e.is_connect() {
+        "ネットにつながっていません"
+    } else {
+        "通信が途中で切れました"
+    };
+    if chain.is_empty() { kind.to_string() } else { format!("{kind}（{chain}）") }
+}
+
 impl Client {
     pub fn new(b: Bucket) -> Result<Self, String> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(60))
+            .connect_timeout(Duration::from_secs(15))
             .build()
             .map_err(|e| e.to_string())?;
         Ok(Client { b, http })
@@ -171,13 +196,24 @@ impl Client {
             let q: Vec<String> = query.iter().map(|(k, v)| format!("{}={}", uri_encode(k, false), uri_encode(v, false))).collect();
             url = format!("{url}?{}", q.join("&"));
         }
-        let mut rb = self.http.request(method, url).header("authorization", auth);
-        for (k, v) in headers {
-            if k != "host" {
-                rb = rb.header(k, v);
+        // スマホは画面を戻した直後などに一瞬つながらないことがあるので、通信の失敗は少し待って2回までやり直す
+        let mut last = String::new();
+        for wait in [0u64, 1, 3] {
+            if wait > 0 {
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+            }
+            let mut rb = self.http.request(method.clone(), url.as_str()).header("authorization", auth.as_str());
+            for (k, v) in &headers {
+                if k != "host" {
+                    rb = rb.header(k.as_str(), v.as_str());
+                }
+            }
+            match rb.body(body.clone()).send().await {
+                Ok(r) => return Ok(r),
+                Err(e) => last = net_reason(&e),
             }
         }
-        rb.body(body).send().await.map_err(|e| format!("Cloudflare に接続できません: {e}"))
+        Err(format!("{OFFLINE}{last}"))
     }
 
     async fn fail(resp: reqwest::Response) -> String {
@@ -271,6 +307,17 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn unreachable_endpoint_is_offline_after_retries() {
+        let mut b = aws_example();
+        b.endpoint = "http://127.0.0.1:9".into();
+        let t = std::time::Instant::now();
+        let e = Client::new(b).unwrap().list("x/").await.unwrap_err();
+        assert!(e.starts_with(OFFLINE), "{e}");
+        assert!(!e.contains("127.0.0.1"), "URL を出さない: {e}");
+        assert!(t.elapsed() >= Duration::from_secs(4), "やり直している");
+    }
 
     fn aws_example() -> Bucket {
         Bucket {

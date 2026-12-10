@@ -256,7 +256,7 @@ describe("cloud folders", () => {
   });
 });
 
-import { extractTags, frontmatterLines, tagMatches } from "./tags";
+import { extractTags, frontmatterLines, tagMatches, frontmatterEnd, frontmatterOnlyTags, frontmatterTagList, hiddenFrontEnd, normalizeTag, setFrontmatterTags } from "./tags";
 describe("tags", () => {
   it("finds inline and frontmatter tags like Obsidian", () => {
     const text = [
@@ -282,5 +282,42 @@ describe("tags", () => {
     expect(tagMatches("歴史/鎌倉", "歴史")).toBe(true);
     expect(tagMatches("歴史", "#歴史")).toBe(true);
     expect(tagMatches("歴史学", "歴史")).toBe(false);
+  });
+});
+
+describe("タグの帯", () => {
+  it("フロントマターがなければ作る", () => {
+    const c = setFrontmatterTags("本文", ["英語", "歴史/鎌倉"]);
+    const out = "本文".slice(0, c.from) + c.insert + "本文".slice(c.to);
+    expect(out).toBe("---\ntags:\n  - 英語\n  - 歴史/鎌倉\n---\n本文");
+    expect(frontmatterTagList(out)).toEqual(["英語", "歴史/鎌倉"]);
+    expect(frontmatterOnlyTags(out)).toBe(true);
+    expect(out.slice(hiddenFrontEnd(out))).toBe("本文");
+  });
+  it("ほかの項目は残し、タグの書き方を揃える", () => {
+    const src = "---\ntitle: x\ntags: [a, b]\ncreated: 1\n---\n本文";
+    const c = setFrontmatterTags(src, ["a"]);
+    const out = c.insert + src.slice(c.to);
+    expect(out).toBe("---\ntitle: x\ntags:\n  - a\ncreated: 1\n---\n本文");
+    expect(frontmatterOnlyTags(out)).toBe(false);
+    expect(hiddenFrontEnd(out)).toBe(0);
+  });
+  it("タグが全部なくなればフロントマターごと消す", () => {
+    const src = "---\ntags:\n  - a\n---\n本文";
+    const c = setFrontmatterTags(src, []);
+    expect(c.insert + src.slice(c.to)).toBe("本文");
+  });
+  it("閉じの --- で終わるノート", () => {
+    const src = "---\ntags: a\n---";
+    expect(frontmatterEnd(src)).toBe(src.length);
+    const c = setFrontmatterTags(src, ["a", "b"]);
+    expect(c.insert + src.slice(c.to)).toBe("---\ntags:\n  - a\n  - b\n---\n");
+  });
+  it("入力をタグ名にする", () => {
+    expect(normalizeTag("#英語")).toBe("英語");
+    expect(normalizeTag(" テスト 範囲 ")).toBe("テスト_範囲");
+    expect(normalizeTag("歴史/鎌倉/")).toBe("歴史/鎌倉");
+    expect(normalizeTag("123")).toBeNull();
+    expect(normalizeTag("!!")).toBeNull();
   });
 });

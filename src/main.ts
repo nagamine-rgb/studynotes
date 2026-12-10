@@ -52,7 +52,7 @@ StudyNotes へようこそ。ノートはこのフォルダの中に、普通の
 編集中にスクリーンショットを **Ctrl+V** で貼ると、attachments フォルダに保存されます。
 
 ## タグ
-本文に #英語 #歴史/鎌倉 のように書くとタグになります。左の一覧の下の「タグ」を押すと、そのタグのノートだけに絞り込めます（絞り込み欄に #英語 と打っても同じ）。
+ノートの上の［＋タグ］を押すと、一度使ったタグが候補に出るので、押すだけで付けられます（新しいタグは名前を打って Enter。# はいりません）。本文に #英語 #歴史/鎌倉 のように書いてもタグになります。左の一覧の下の「タグ」を押すと、そのタグのノートだけに絞り込めます（絞り込み欄に #英語 と打っても同じ）。
 
 ## 取り込み
 Obsidian のノートは、左の一覧の［↓］（取り込み）でフォルダごと取り込めます。このフォルダにコピーするだけでも読み込まれます。
@@ -74,7 +74,7 @@ RedNote へようこそ。秘密の日記と創作のためのノートです。
 - 左の一覧の［↓］（取り込み）から、フォルダやファイルを選んで取り込むこともできます
 
 ## タグ
-- 本文に #英語 のように書くとタグになります。左の一覧の「タグ」から、そのタグのノートだけに絞り込めます
+- ノートの上の［＋タグ］から、候補を押すだけでタグを付けられます（本文に #英語 と書いても同じ）。左の一覧の「タグ」から、そのタグのノートだけに絞り込めます
 
 ## 同期
 - ⚙ 設定 → 同期 で Cloudflare R2 につなぐと、PC とスマホでノートを同期できます（送る中身も暗号化したまま）
@@ -182,7 +182,7 @@ class App {
       iconButton("settings", "設定（Ctrl+,）", () => this.openSettings()),
     );
     if (REDNOTE) {
-      const cal = new DiaryCalendar({ open: (d, other) => void this.openDiary(d, other) });
+      const cal = new DiaryCalendar({ open: (d, other) => void this.openDiary(d, other) }, this.mobile);
       this.explorer.el.prepend(cal.el);
     }
     const explorerResizer = h("div", { class: "resizer", role: "separator", "aria-orientation": "vertical", title: "ドラッグで幅を変更" });

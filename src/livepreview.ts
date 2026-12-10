@@ -1,8 +1,8 @@
 // 編集画面のライブプレビュー：カーソルのある行だけ記号を見せ、ほかの行は整形して表示する
-import { type EditorState, type Range, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { EditorSelection, EditorState, type Range, StateEffect, StateField, type Extension, Transaction, type TransactionSpec } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { parseLink } from "./lib/links";
-import { TAG_RE } from "./lib/tags";
+import { hiddenFrontEnd, TAG_RE } from "./lib/tags";
 import { createImageView } from "./imageview";
 import { findTables } from "./lib/table";
 import { TableWidget, tableRoom } from "./tablewidget";
@@ -216,6 +216,35 @@ function overlaps(spans: Span[], from: number, to: number): boolean {
   return spans.some((s) => from < s.to && s.from < to);
 }
 
+/** 隠しているフロントマターの後ろ（本文の始まり）。隠していなければ 0 */
+function frontEndOf(state: EditorState): number {
+  const doc = state.doc;
+  if (doc.lines < 2 || doc.line(1).text.trim() !== "---") return 0;
+  const end = hiddenFrontEnd(doc.sliceString(0, Math.min(doc.length, 20000)));
+  // 閉じの --- の後ろに改行がない（本文の行がない）ときは隠さない
+  return end > 0 && doc.sliceString(end - 1, end) === "\n" ? end : 0;
+}
+
+/** 隠したフロントマターの中にカーソルが入ったり、一部だけ消されたりしないようにする */
+const guardHiddenFront = EditorState.transactionFilter.of((tr: Transaction): TransactionSpec | readonly TransactionSpec[] => {
+  if (tr.docChanged && tr.annotation(Transaction.userEvent) !== undefined) {
+    const oldEnd = frontEndOf(tr.startState);
+    if (oldEnd > 0) {
+      let partial = false;
+      tr.changes.iterChangedRanges((fromA, toA) => {
+        if (fromA < oldEnd && !(fromA === 0 && toA >= oldEnd)) partial = true;
+      });
+      if (partial) return [];
+    }
+  }
+  if (!tr.docChanged && !tr.selection) return tr;
+  const end = frontEndOf(tr.state);
+  if (!end) return tr;
+  const sel = tr.newSelection.main;
+  if (!sel.empty || sel.head >= end) return tr;
+  return [tr, { selection: EditorSelection.cursor(end), sequential: true }];
+});
+
 export function buildDecorations(state: EditorState, focused: boolean, opts: LivePreviewOptions): DecorationSet {
   const out: Range<Decoration>[] = [];
   const doc = state.doc;
@@ -230,11 +259,20 @@ export function buildDecorations(state: EditorState, focused: boolean, opts: Liv
   }
   let inFence = false;
   let inFront = doc.lines > 1 && doc.line(1).text.trim() === "---";
+  // タグだけのフロントマターは隠す（ノートの上のタグの帯で扱う）
+  let start = 1;
+  const hiddenEnd = frontEndOf(state);
+  if (hiddenEnd > 0) {
+    const last = doc.lineAt(hiddenEnd - 1);
+    out.push(Decoration.replace({ block: true }).range(0, last.to));
+    start = last.number + 1;
+    inFront = false;
+  }
   // 表はいつもマス目で表示する（中身はセルを直接クリックして編集）
   const lines: string[] = [];
   for (let n = 1; n <= doc.lines; n++) lines.push(doc.line(n).text);
   const tables = new Map(findTables(lines).map((t) => [t.startLine, t]));
-  for (let n = 1; n <= doc.lines; n++) {
+  for (let n = start; n <= doc.lines; n++) {
     const line = doc.line(n);
     const text = line.text;
     const isActive = active.has(n);
@@ -415,6 +453,7 @@ export function livePreview(opts: LivePreviewOptions): Extension {
   });
   return [
     field,
+    guardHiddenFront,
     tableRoom,
     EditorView.domEventHandlers({
       focus: (_e, view) => {

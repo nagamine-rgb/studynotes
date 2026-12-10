@@ -11,6 +11,7 @@ import { maskTargetsFor, timestampName } from "./lib/text";
 import { renderNote } from "./render";
 import { settings, type PaneId } from "./settings";
 import { vault } from "./vault";
+import { TagBar } from "./tagbar";
 
 export interface PaneHost {
   openLink(from: Pane, target: string, heading: string | null, other: boolean): void;
@@ -50,6 +51,7 @@ export class Pane {
   private article: HTMLElement;
   private backBtn: HTMLButtonElement;
   private fwdBtn: HTMLButtonElement;
+  private tagBar: TagBar;
 
   constructor(
     public id: PaneId,
@@ -88,7 +90,16 @@ export class Pane {
       h("p", {}, "ノートが開かれていません"),
       h("p", { class: "muted" }, "左のエクスプローラーで選ぶか、Ctrl+P でノート名を検索します"),
     );
-    this.el = h("section", { class: "pane", "data-pane": id }, header, this.editorHost, this.maskHost, empty);
+    this.tagBar = new TagBar({
+      path: () => this.path,
+      text: () => this.editor.getText(),
+      change: (c) => {
+        this.editor.replace(c.from, c.to, c.insert);
+        if (this.masked) this.renderMask();
+      },
+      openTag: (tag) => this.host.openTag(tag),
+    });
+    this.el = h("section", { class: "pane", "data-pane": id }, header, this.tagBar.el, this.editorHost, this.maskHost, empty);
     this.el.addEventListener("mousedown", () => this.host.activate(this.id), true);
 
     this.editor = new NoteEditor(this.editorHost, {
@@ -194,6 +205,7 @@ export class Pane {
   syncFrom(src: Pane): void {
     this.editor.setText(src.editor.getText(), true);
     if (this.masked) this.update();
+    this.tagBar.render();
   }
 
   /** 外部でファイルが変わった */
@@ -269,6 +281,7 @@ export class Pane {
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => void this.flush(), 500);
     this.host.textChanged(this, changes);
+    this.tagBar.render();
   }
 
   /** 画像ファイル（貼り付け・ドロップ）を attachments に保存して埋め込む */
@@ -421,6 +434,7 @@ export class Pane {
     this.fwdBtn.disabled = this.fwd.length === 0;
     if (has && this.masked) this.renderMask();
     if (has && !this.masked) this.editor.refreshLinks();
+    this.tagBar.render();
   }
 
   isDirty(): boolean {

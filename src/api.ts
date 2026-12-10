@@ -85,8 +85,18 @@ export const api = {
   aiListModels: (providerId: string, baseUrl: string | null) => invoke<string[]>("ai_list_models", { providerId, baseUrl }),
 };
 
-export function errorText(e: unknown): string {
+function rawError(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+}
+
+/** 通信そのものの失敗（ネットにつながらない等）か */
+export function isOffline(e: unknown): boolean {
+  return rawError(e).startsWith("OFFLINE:");
+}
+
+export function errorText(e: unknown): string {
+  const t = rawError(e);
+  return t.startsWith("OFFLINE:") ? t.slice(8) : t;
 }
 
 export async function fileToBase64(blob: Blob): Promise<string> {

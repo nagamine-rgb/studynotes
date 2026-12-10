@@ -1,6 +1,6 @@
 [package]
 name = "studynotes"
-version = "0.5.4"
+version = "0.5.5"
 description = "シンプルな学習用ノートアプリ"
 edition = "2021"
 
@@ -21,6 +21,7 @@ notify = "8"
 sha2 = "0.10"
 base64 = "0.22"
 chrono = "0.4"
+tokio = { version = "1", features = ["time"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 chacha20poly1305 = "0.10"
 argon2 = "0.5"
@@ -40,6 +41,7 @@ keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [profile.release]
 codegen-units = 1

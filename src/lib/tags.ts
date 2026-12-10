@@ -66,3 +66,71 @@ export function tagMatches(tag: string, want: string): boolean {
   const w = clean(want).toLowerCase();
   return t === w || t.startsWith(`${w}/`);
 }
+
+// ── タグの帯（ノートの上でタグを付け外しする）用 ──
+
+const TAG_KEY = /^tags?\s*:/i;
+const LIST_ITEM = /^\s*-\s+/;
+
+/** フロントマターの後ろ（本文の始まり）の位置。フロントマターがなければ 0 */
+export function frontmatterEnd(text: string): number {
+  const fm = frontmatterLines(text);
+  if (!fm) return 0;
+  const lines = text.split("\n", fm);
+  const end = lines.reduce((n, l) => n + l.length + 1, 0);
+  return Math.min(end, text.length);
+}
+
+/** フロントマターがタグだけか（そのときは編集画面で隠し、帯で扱う） */
+export function frontmatterOnlyTags(text: string): boolean {
+  const fm = frontmatterLines(text);
+  if (!fm) return false;
+  const body = text.split("\n", fm).slice(1, fm - 1);
+  return body.some((l) => TAG_KEY.test(l)) && body.every((l) => !l.trim() || TAG_KEY.test(l) || LIST_ITEM.test(l));
+}
+
+/** 編集画面で隠すフロントマターの後ろ（本文の始まり）。隠さないなら 0 */
+export function hiddenFrontEnd(text: string): number {
+  return frontmatterOnlyTags(text) ? frontmatterEnd(text) : 0;
+}
+
+/** フロントマターの tags: に書かれたタグ */
+export function frontmatterTagList(text: string): string[] {
+  const fm = frontmatterLines(text);
+  if (!fm) return [];
+  const seen = new Set<string>();
+  return frontmatterTags(text.split("\n", fm).slice(1, fm - 1)).filter((t) => !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
+}
+
+/** 入力された言葉をタグ名にする（# は不要。空白は _ に。使えない文字は除く）。タグにできなければ null */
+export function normalizeTag(input: string): string | null {
+  const t = input
+    .trim()
+    .replace(/^#+/, "")
+    .replace(/\s+/g, "_")
+    .replace(/[^\p{L}\p{N}_\-/]/gu, "")
+    .replace(/\/{2,}/g, "/")
+    .replace(/^\/+|\/+$/g, "");
+  if (!t || /^[\d/]+$/.test(t)) return null;
+  return t;
+}
+
+/** フロントマターの tags: を tags に書き換える変更（ほかの項目は残す。空になればフロントマターごと消す） */
+export function setFrontmatterTags(text: string, tags: string[]): { from: number; to: number; insert: string } {
+  const fm = frontmatterLines(text);
+  const body = fm ? text.split("\n", fm).slice(1, fm - 1) : [];
+  const kept: string[] = [];
+  let at = -1;
+  for (let i = 0; i < body.length; i++) {
+    if (TAG_KEY.test(body[i])) {
+      if (at < 0) at = kept.length;
+      if (!body[i].replace(TAG_KEY, "").trim()) while (i + 1 < body.length && LIST_ITEM.test(body[i + 1])) i++;
+      continue;
+    }
+    kept.push(body[i]);
+  }
+  if (tags.length) kept.splice(at < 0 ? kept.length : at, 0, "tags:", ...tags.map((t) => `  - ${t}`));
+  const end = fm ? frontmatterEnd(text) : 0;
+  const insert = kept.some((l) => l.trim()) ? `---\n${kept.join("\n")}\n---\n` : "";
+  return { from: 0, to: end, insert };
+}
